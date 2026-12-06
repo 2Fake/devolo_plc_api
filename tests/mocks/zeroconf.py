@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import socket
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, Mock
 
 from zeroconf import ServiceStateChange, Zeroconf
@@ -12,6 +12,9 @@ from zeroconf.asyncio import AsyncServiceInfo
 from devolo_plc_api.plcnet_api import SERVICE_TYPE
 
 from tests import DeviceType, load_test_data
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 class MockServiceBrowser:

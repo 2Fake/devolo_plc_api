@@ -6,9 +6,10 @@ from .multiap_pb2 import WifiMultiApGetResponse
 from .support_pb2 import SupportInfoDump
 from .updatefirmware_pb2 import UpdateFirmwareCheck
 from .wifinetwork_pb2 import WifiConnectedStationsGet, WifiGuestAccessGet, WifiNeighborAPsGet, WifiRepeatedAPsGet
+from collections.abc import Callable as Callable
 from devolo_plc_api.clients import Protobuf
 from devolo_plc_api.zeroconf import ZeroconfServiceInfo as ZeroconfServiceInfo
-from httpx import AsyncClient as AsyncClient
+from httpx2 import AsyncClient as AsyncClient
 
 LONG_RUNNING: float
 

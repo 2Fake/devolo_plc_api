@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import functools
-from typing import TYPE_CHECKING, Callable, TypeVar
+from typing import TYPE_CHECKING, TypeVar
 
 from devolo_plc_api.clients import Protobuf
 from devolo_plc_api.exceptions import FeatureNotSupported
@@ -27,8 +27,10 @@ from .wifinetwork_pb2 import (
 )
 
 if TYPE_CHECKING:
-    from httpx import AsyncClient
-    from typing_extensions import Concatenate, ParamSpec
+    from collections.abc import Callable
+    from typing import Concatenate, ParamSpec
+
+    from httpx2 import AsyncClient
 
     from devolo_plc_api.zeroconf import ZeroconfServiceInfo
 

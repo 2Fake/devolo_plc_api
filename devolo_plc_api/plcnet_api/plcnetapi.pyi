@@ -5,7 +5,7 @@ isort:skip_file
 from .getnetworkoverview_pb2 import GetNetworkOverview
 from devolo_plc_api.clients import Protobuf
 from devolo_plc_api.zeroconf import ZeroconfServiceInfo as ZeroconfServiceInfo
-from httpx import AsyncClient as AsyncClient
+from httpx2 import AsyncClient as AsyncClient
 
 class PlcNetApi(Protobuf):
     password: str

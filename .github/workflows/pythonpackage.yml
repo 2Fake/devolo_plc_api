@@ -42,25 +42,6 @@ jobs:
           mypy devolo_plc_api
           mypy tests || true
 
-  test-legacy:
-    name: Test with Python 3.9
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Checkout sources
-        uses: actions/checkout@v7.0.1
-      - name: Set up Python 3.9
-        uses: actions/setup-python@v7.1.0
-        with:
-          python-version: "3.9"
-          check-latest: true
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e .[test]
-      - name: Test with pytest
-        run: |
-          pytest
-
   test:
     name: Test with Python ${{ matrix.python-version }}
     runs-on: ubuntu-latest

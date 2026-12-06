@@ -12,7 +12,7 @@ from .pairdevice_pb2 import PairDeviceResponse, PairDeviceStart
 from .setuserdevicename_pb2 import SetUserDeviceName, SetUserDeviceNameResponse
 
 if TYPE_CHECKING:
-    from httpx import AsyncClient
+    from httpx2 import AsyncClient
 
     from devolo_plc_api.zeroconf import ZeroconfServiceInfo
 

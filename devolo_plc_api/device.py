@@ -10,7 +10,7 @@ from ipaddress import ip_address, ip_network
 from struct import unpack_from
 from typing import TYPE_CHECKING, cast
 
-from httpx import AsyncClient
+from httpx2 import AsyncClient
 from ifaddr import get_adapters
 from zeroconf import DNSQuestionType, ServiceInfo, ServiceStateChange, Zeroconf
 from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo, AsyncZeroconf

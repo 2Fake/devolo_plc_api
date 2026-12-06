@@ -12,10 +12,10 @@ This project implements parts of the devolo PLC devices API in Python. Communica
 Defining the system requirements with exact versions typically is difficult. But there is a tested environment:
 
 * Linux
-* Python 3.9.22
+* Python 3.10.22
 * pip 25.0.1
 * ifaddr 0.2.0
-* httpx 0.28.1
+* httpx2 2.18.0
 * protobuf 5.28.3
 * segno 1.6.1
 * tenacity 9.0.0
@@ -84,7 +84,7 @@ from devolo_plc_api.network import discover_network
 
 devices = discover_network()
 for device in _devices.values():
-        device.connect()
+    device.connect()
 # Do your magic
 [device.disconnect() for device in devices.values()]
 ```

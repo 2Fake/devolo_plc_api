@@ -7,21 +7,15 @@ import logging
 from abc import ABC, abstractmethod
 from hashlib import sha256
 from http import HTTPStatus
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any
 
-from httpx import (
-    AsyncClient,
-    ConnectError,
-    ConnectTimeout,
-    DigestAuth,
-    HTTPStatusError,
-    ReadTimeout,
-    RemoteProtocolError,
-    Response,
-)
+from httpx2 import AsyncClient, DigestAuth, HTTPStatusError, Response, TransportError
 from tenacity import before_sleep_log, retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from devolo_plc_api.exceptions import DevicePasswordProtected, DeviceUnavailable
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 TIMEOUT = 10.0
 
@@ -102,7 +96,7 @@ class Protobuf(ABC):
             if e.response.status_code == HTTPStatus.UNAUTHORIZED:
                 raise DevicePasswordProtected from None
             raise
-        except (ConnectTimeout, ConnectError, ReadTimeout, RemoteProtocolError):
+        except TransportError:
             raise DeviceUnavailable from None
         else:
             return response
