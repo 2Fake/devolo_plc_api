@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
+- `Device` accepts an optional `serial_number`. The device is recognized by it and followed, if its IP address changes. Without it, the device answering on first connect is followed.
 - New exception `DeviceRequestRejected`, if the device rejects a request with an HTTP client error other than 401, 408 and 429 or redirects in a loop
 - New exception `DeviceCommunicationError` as common base of `DeviceUnavailable` and `DeviceRequestRejected`
 
@@ -16,6 +17,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Migrate from httpx to httpx2
 - Drop support for Python 3.9
 - HTTP server errors as well as 408 and 429 raise `DeviceUnavailable` and are retried instead of raising `httpx2.HTTPStatusError`
+- Connecting requires the device API. Devices only announcing the plcnet API raise `DeviceNotFound`. However, devices like that should not exist in the field.
+
+### Fixed
+
+- The device API of a different device announced at the device's IP address is no longer silently taken over
 
 ## [v1.6.0] - 2026/10/13
 
