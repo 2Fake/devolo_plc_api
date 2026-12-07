@@ -9,10 +9,10 @@ from hashlib import sha256
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
-from httpx2 import AsyncClient, DigestAuth, HTTPStatusError, Response, TransportError
+from httpx2 import AsyncClient, DigestAuth, HTTPStatusError, Response, TooManyRedirects, TransportError
 from tenacity import before_sleep_log, retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
-from devolo_plc_api.exceptions import DevicePasswordProtected, DeviceUnavailable
+from devolo_plc_api.exceptions import DevicePasswordProtected, DeviceRequestRejected, DeviceUnavailable
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -81,6 +81,7 @@ class Protobuf(ABC):
                 auth=DigestAuth(self._user, self.password),
                 content=content,
                 timeout=timeout,
+                follow_redirects=True,
             )
             if response.status_code == HTTPStatus.UNAUTHORIZED:
                 self.password = sha256(self.password.encode("utf-8")).hexdigest()
@@ -90,12 +91,20 @@ class Protobuf(ABC):
                     auth=DigestAuth(self._user, self.password),
                     content=content,
                     timeout=timeout,
+                    follow_redirects=True,
                 )
             response.raise_for_status()
         except HTTPStatusError as e:
             if e.response.status_code == HTTPStatus.UNAUTHORIZED:
                 raise DevicePasswordProtected from None
-            raise
+            if e.response.is_server_error or e.response.status_code in (
+                HTTPStatus.REQUEST_TIMEOUT,
+                HTTPStatus.TOO_MANY_REQUESTS,
+            ):
+                raise DeviceUnavailable from e
+            raise DeviceRequestRejected(e.response.status_code) from e
+        except TooManyRedirects as e:
+            raise DeviceRequestRejected from e
         except TransportError:
             raise DeviceUnavailable from None
         else:

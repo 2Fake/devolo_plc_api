@@ -9,12 +9,29 @@ class DeviceNotFound(Exception):
         super().__init__(f"The device {ip} did not answer.")
 
 
-class DeviceUnavailable(Exception):
+class DeviceCommunicationError(Exception):
+    """Communication with the device failed."""
+
+
+class DeviceUnavailable(DeviceCommunicationError):
     """The device is not available, e.g. in standby."""
 
     def __init__(self) -> None:
         """Initialize error."""
         super().__init__("The device is currently not available. Maybe on standby?")
+
+
+class DeviceRequestRejected(DeviceCommunicationError):
+    """
+    The device rejected the request. Repeating it will not help.
+
+    :param status_code: HTTP status code the device answered with, None if it redirected in a loop
+    """
+
+    def __init__(self, status_code: int | None = None) -> None:
+        """Initialize error."""
+        reason = f"HTTP status {status_code}" if status_code else "too many redirects"
+        super().__init__(f"The device rejected the request: {reason}.")
 
 
 class DevicePasswordProtected(Exception):
