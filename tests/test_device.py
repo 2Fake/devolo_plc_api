@@ -1,5 +1,6 @@
 """Test communicating with a devolo device."""
 
+import asyncio
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
@@ -7,6 +8,7 @@ from syrupy.assertion import SnapshotAssertion
 from zeroconf import ServiceStateChange
 
 from devolo_plc_api.device import Device
+from devolo_plc_api.device_api import SERVICE_TYPE as DEVICEAPI
 from devolo_plc_api.exceptions import DeviceNotFound
 from devolo_plc_api.plcnet_api import SERVICE_TYPE as PLCNETAPI
 
@@ -146,3 +148,53 @@ class TestDevice:
             await mock_device.async_connect()
             assert MockAsyncServiceInfo.async_request.call_count == 1
             assert mock_info_from_service.call_count == 0
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("service_browser")
+    @pytest.mark.parametrize("device_type", [DeviceType.PLC])
+    async def test_async_connect_serial_number(self, test_data: TestData):
+        """Test that a device given by serial number is found by it instead of by its IP address."""
+        with patch("asyncio.sleep"), pytest.raises(DeviceNotFound, match="9876543210987654"):
+            await Device(ip=test_data.ip, serial_number="9876543210987654").async_connect()
+
+        serial_number = test_data.device_info[DEVICEAPI].properties["SN"]
+        async with Device(ip="192.0.2.2", serial_number=serial_number) as device:
+            assert device.ip == test_data.ip
+            assert device.device
+            assert device.device.url.startswith(f"http://{test_data.ip}:")
+            assert device.plcnet
+            assert device.plcnet.url.startswith(f"http://{test_data.ip}:")
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("device_type", [DeviceType.PLC])
+    @pytest.mark.usefixtures("service_browser")
+    async def test_follow_device(self, mock_device: Device, test_data: TestData):
+        """Test that the APIs follow the device, if it announces a new IP address or path, but not a different device."""
+        await mock_device.async_connect()
+        mock_device.password = "super_secret"
+        serial_number = mock_device.serial_number
+
+        # A different device at the IP address: its device API is ignored, its plcnet API is taken over until the device moves
+        different_device = MockAsyncServiceInfo.at(test_data.ip, SN="9876543210987654", PlcMacAddress="AABBCCDDEE00")
+        with patch("devolo_plc_api.device.AsyncServiceInfo", different_device):
+            await mock_device._get_service_info(Mock(), DEVICEAPI, DEVICEAPI)
+            await mock_device._get_service_info(Mock(), PLCNETAPI, PLCNETAPI)
+        assert mock_device.serial_number == serial_number
+        assert mock_device.mac == "AABBCCDDEE00"
+
+        with patch("devolo_plc_api.device.AsyncServiceInfo", MockAsyncServiceInfo.at("192.0.2.3", Path="fedcba0987654321")):
+            await mock_device._get_service_info(Mock(), PLCNETAPI, PLCNETAPI)  # Ignored, as the device API did not move yet
+            assert mock_device.mac == "AABBCCDDEE00"
+            await mock_device._get_service_info(Mock(), DEVICEAPI, DEVICEAPI)
+            await asyncio.gather(*mock_device._background_tasks)
+
+        assert mock_device.ip == "192.0.2.3"
+        assert mock_device.mac == test_data.device_info[PLCNETAPI].properties["PlcMacAddress"]
+        assert mock_device.device
+        assert mock_device.device.url.startswith("http://192.0.2.3:")
+        assert "/fedcba0987654321/" in mock_device.device.url
+        assert mock_device.device.password == "super_secret"
+        assert mock_device.plcnet
+        assert mock_device.plcnet.url.startswith("http://192.0.2.3:")
+        assert mock_device.plcnet.password == "super_secret"
+        await mock_device.async_disconnect()

@@ -32,6 +32,7 @@ class TestNetwork:
             discovered = await network.async_discover_network(timeout=0.1)
             assert serial_number in discovered
             assert isinstance(discovered[serial_number], Device)
+            assert discovered[serial_number].serial_number == serial_number
 
     def test_discover_network(self, test_data: TestData, mock_info_from_service: Mock):
         """Test discovering the network synchronously."""
