@@ -25,7 +25,13 @@ from devolo_plc_api.device_api.wifinetwork_pb2 import (
     WifiResult,
     WifiWpsPbcStart,
 )
-from devolo_plc_api.exceptions import DevicePasswordProtected, DeviceUnavailable, FeatureNotSupported
+from devolo_plc_api.exceptions import (
+    DeviceCommunicationError,
+    DevicePasswordProtected,
+    DeviceRequestRejected,
+    DeviceUnavailable,
+    FeatureNotSupported,
+)
 
 from . import DeviceType
 
@@ -71,6 +77,50 @@ class TestDeviceApi:
             assert mock_device.device.password == "113459eb7bb31bddee85ade5230d6ad5d8b2fb52879e00a84ff6ae1067a210d3"
 
         await mock_device.async_disconnect()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("feature", ["wifi1"])
+    @pytest.mark.parametrize(
+        "status_code", [HTTPStatus.SERVICE_UNAVAILABLE, HTTPStatus.REQUEST_TIMEOUT, HTTPStatus.TOO_MANY_REQUESTS]
+    )
+    async def test_temporary_http_error(self, device_api: DeviceApi, httpx2_mock: HTTPXMock, status_code: HTTPStatus):
+        """Test raising DeviceUnavailable after retrying, if the device answers with a temporary HTTP error."""
+        httpx2_mock.add_response(status_code=status_code, is_reusable=True)
+        with pytest.raises(DeviceUnavailable), patch("asyncio.sleep"):
+            await device_api.async_get_wifi_connected_station()
+        assert len(httpx2_mock.get_requests()) == 3
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("feature", ["wifi1"])
+    @pytest.mark.parametrize("status_code", [HTTPStatus.BAD_REQUEST, HTTPStatus.NOT_FOUND])
+    async def test_request_rejected(self, device_api: DeviceApi, httpx2_mock: HTTPXMock, status_code: HTTPStatus):
+        """Test raising DeviceRequestRejected without retrying, if the device rejects the request."""
+        httpx2_mock.add_response(status_code=status_code)
+        with pytest.raises(DeviceRequestRejected, match=str(status_code.value)) as exc_info:
+            await device_api.async_get_wifi_connected_station()
+        assert isinstance(exc_info.value, DeviceCommunicationError)
+        assert not isinstance(exc_info.value, DeviceUnavailable)
+        assert len(httpx2_mock.get_requests()) == 1
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("feature", ["wifi1"])
+    async def test_follow_redirect(
+        self, device_api: DeviceApi, httpx2_mock: HTTPXMock, connected_station: ConnectedStationInfo
+    ):
+        """Test following redirects of the device."""
+        new_url = "http://192.0.2.1/redirected"
+        httpx2_mock.add_response(status_code=HTTPStatus.TEMPORARY_REDIRECT, headers={"Location": new_url})
+        wifi_connected_stations_get = WifiConnectedStationsGet(connected_stations=[connected_station])
+        httpx2_mock.add_response(url=new_url, content=wifi_connected_stations_get.SerializeToString())
+        assert await device_api.async_get_wifi_connected_station() == [connected_station]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("feature", ["wifi1"])
+    async def test_too_many_redirects(self, device_api: DeviceApi, httpx2_mock: HTTPXMock):
+        """Test raising DeviceRequestRejected without retrying, if the device redirects in a loop."""
+        httpx2_mock.add_response(status_code=HTTPStatus.TEMPORARY_REDIRECT, headers={"Location": "/loop"}, is_reusable=True)
+        with pytest.raises(DeviceRequestRejected, match="too many redirects"):
+            await device_api.async_get_wifi_connected_station()
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("feature", ["led"])

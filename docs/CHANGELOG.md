@@ -6,10 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 
+### Added
+
+- New exception `DeviceRequestRejected`, if the device rejects a request with an HTTP client error other than 401, 408 and 429 or redirects in a loop
+- New exception `DeviceCommunicationError` as common base of `DeviceUnavailable` and `DeviceRequestRejected`
+
 ### Changed
 
 - Migrate from httpx to httpx2
 - Drop support for Python 3.9
+- HTTP server errors as well as 408 and 429 raise `DeviceUnavailable` and are retried instead of raising `httpx2.HTTPStatusError`
 
 ## [v1.6.0] - 2026/10/13
 
