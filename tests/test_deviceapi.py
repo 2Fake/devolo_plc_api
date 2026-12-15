@@ -33,8 +33,6 @@ from devolo_plc_api.exceptions import (
     FeatureNotSupported,
 )
 
-from . import DeviceType
-
 if TYPE_CHECKING:
     from pytest_httpx2 import HTTPXMock
 
@@ -57,7 +55,6 @@ class TestDeviceApi:
         assert device_api.features == ["reset", "update", "led", "intmtg"]
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("device_type", [DeviceType.PLC])
     @pytest.mark.usefixtures("block_communication", "service_browser")
     @pytest.mark.httpx2_mock(can_send_already_matched_responses=True)
     async def test_wrong_password_type(self, httpx2_mock: HTTPXMock, mock_device: Device):
@@ -384,7 +381,6 @@ class TestDeviceApi:
         assert device_api.start_wps()
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("device_type", [DeviceType.PLC])
     @pytest.mark.usefixtures("block_communication", "service_browser")
     async def test_device_unavailable(self, httpx2_mock: HTTPXMock, mock_device: Device):
         """Test device being unavailable."""
@@ -397,7 +393,6 @@ class TestDeviceApi:
         assert len(httpx2_mock.get_requests()) == 3
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("device_type", [DeviceType.PLC])
     @pytest.mark.usefixtures("block_communication", "service_browser")
     async def test_attribute_error(self, mock_device: Device):
         """Test raising on calling not existing method."""

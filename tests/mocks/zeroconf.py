@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import socket
 from typing import TYPE_CHECKING, Any, ClassVar
 from unittest.mock import AsyncMock, Mock
@@ -11,10 +12,10 @@ from zeroconf.asyncio import AsyncServiceInfo
 
 from devolo_plc_api.plcnet_api import SERVICE_TYPE
 
-from tests import DeviceType, load_test_data
-
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from tests import TestData
 
 
 class MockServiceBrowser:
@@ -25,26 +26,40 @@ class MockServiceBrowser:
     async_cancel = AsyncMock()
     cancel = Mock()
 
-    def __init__(self, zeroconf: Zeroconf, type_: list[str] | str, handlers: list[Callable], **kwargs: Any) -> None:
-        """Initialize the service browser."""
+    def __init__(
+        self,
+        zeroconf: Zeroconf,
+        type_: list[str] | str,
+        handlers: list[Callable],
+        test_data: TestData | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """Initialize the service browser. With test data given, only find the services in there."""
         if isinstance(type_, str):
             type_ = [type_]
-        elif kwargs.get("device_type") == DeviceType.REPEATER:
-            type_.remove(SERVICE_TYPE)
+        if test_data:
+            type_ = [service_type for service_type in type_ if service_type in test_data.device_info]
         for service_type in type_:
-            handlers[0](zeroconf, service_type, service_type, ServiceStateChange.Added)
+            if service_type == SERVICE_TYPE:
+                # Devices answer each service type on its own, so the plcnet API is found after the device API.
+                asyncio.get_running_loop().call_soon(
+                    handlers[0], zeroconf, service_type, service_type, ServiceStateChange.Added
+                )
+            else:
+                handlers[0](zeroconf, service_type, service_type, ServiceStateChange.Added)
 
 
 class MockAsyncServiceInfo(AsyncServiceInfo):
     """AsyncServiceInfo object with pre-filled information."""
 
     async_request = AsyncMock()
+    test_data: ClassVar[TestData]
     ip: str | None = None
     changed_properties: ClassVar[dict[str, str]] = {}
 
     def __init__(self, service_type: str, name: str) -> None:
         """Initialize the service info."""
-        test_data = load_test_data()
+        test_data = self.test_data
         info = test_data.device_info[service_type]
         super().__init__(
             service_type,
