@@ -31,6 +31,7 @@ class MockServiceBrowser:
         zeroconf: Zeroconf,
         type_: list[str] | str,
         handlers: list[Callable],
+        *,
         test_data: TestData | None = None,
         **kwargs: Any,
     ) -> None:
