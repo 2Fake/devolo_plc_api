@@ -63,7 +63,8 @@ def _add(zeroconf: Zeroconf, service_type: str, name: str, state_change: Service
         return  # Don't react on devolo Home Control central units
 
     devices: dict[str, Device] = kwargs["devices"]
-    devices[info.properties["SN"]] = Device(ip=str(ip_address(info.address)), zeroconf_instance=zeroconf)
+    serial_number = info.properties["SN"]
+    devices[serial_number] = Device(ip=str(ip_address(info.address)), zeroconf_instance=zeroconf, serial_number=serial_number)
 
 
 def _interfaces() -> list[str]:

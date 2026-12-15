@@ -31,9 +31,9 @@ class Device:
     Representing object for your devolo PLC device. It stores all properties and functionalities discovered during setup.
 
     :param ip: IP address of the device to communicate with.
-    :param plcnetapi: Reuse externally gathered data for the plcnet API
-    :param deviceapi: Reuse externally gathered data for the device API
     :param zeroconf_instance: Zeroconf instance to be potentially reused.
+    :param serial_number: Serial number of the expected device. If given, the device is found by it even if its IP address
+        changed. If omitted, the device answering at the IP address on first connect is the expected one from then on.
     """
 
     MDNS_TIMEOUT = 300
@@ -42,6 +42,7 @@ class Device:
         self,
         ip: str,
         zeroconf_instance: AsyncZeroconf | Zeroconf | None = None,
+        serial_number: str | None = None,
     ) -> None:
         """Initialize the device."""
         self.ip = ip
@@ -49,7 +50,7 @@ class Device:
         self.mt_number = "0"
         self.product = ""
         self.technology = ""
-        self.serial_number = "0"
+        self.serial_number = serial_number or "0"
 
         self.device: DeviceApi | None = None
         self.plcnet: PlcNetApi | None = None
@@ -139,10 +140,10 @@ class Device:
         else:
             self._zeroconf = self._zeroconf_instance
         await self._get_zeroconf_info()
-        if not self._info[DEVICEAPI].properties and not self._info[PLCNETAPI].properties:
+        if not self._info[DEVICEAPI].properties:
             await self._retry_zeroconf_info()
-        if not self.device and not self.plcnet:
-            raise DeviceNotFound(self.ip)
+        if not self.device:
+            raise DeviceNotFound(self.ip, None if self.serial_number == "0" else self.serial_number)
         self._connected = True
 
     def connect(self) -> None:
@@ -207,10 +208,31 @@ class Device:
             )
             self.plcnet.password = self.password
 
+    def _belongs_to_device(self, service_type: str, info: ZeroconfServiceInfo, addresses: list[str]) -> bool:
+        """
+        Check if mDNS information belongs to the expected device.
+
+        Once the serial number is known, the device API is recognized by it on any IP address. The plcnet API does not
+        announce a serial number and is recognized by being announced at the IP address of the device API.
+        """
+        if service_type == DEVICEAPI and self.serial_number != "0":
+            return info.properties.get("SN") == self.serial_number
+        return self.ip in addresses
+
     async def _get_zeroconf_info(self) -> None:
-        """Browse for the desired mDNS service types and query them."""
-        service_types = [DEVICEAPI, PLCNETAPI]
+        """Browse for the desired mDNS service types and wait for their information."""
         counter = 0
+        await self._browse()
+        while (
+            not self._info[DEVICEAPI].properties
+            or (not self._info[PLCNETAPI].properties and self.mt_number not in DEVICES_WITHOUT_PLCNET)
+        ) and counter < self.MDNS_TIMEOUT:
+            counter += 1
+            await asyncio.sleep(0.01)
+
+    async def _browse(self) -> None:
+        """(Re)start browsing for the desired mDNS service types."""
+        service_types = [DEVICEAPI, PLCNETAPI]
         self._logger.debug("Browsing for %s", service_types)
         addr = None if self._multicast else self.ip
         question_type = DNSQuestionType.QM if self._multicast else DNSQuestionType.QU
@@ -224,12 +246,6 @@ class Device:
             addr=addr,
             question_type=question_type,
         )
-        while (
-            not self._info[DEVICEAPI].properties
-            or (not self._info[PLCNETAPI].properties and self.mt_number not in DEVICES_WITHOUT_PLCNET)
-        ) and counter < self.MDNS_TIMEOUT:
-            counter += 1
-            await asyncio.sleep(0.01)
 
     async def _retry_zeroconf_info(self) -> None:
         """Retry getting the zeroconf info using multicast."""
@@ -246,7 +262,7 @@ class Device:
         task.add_done_callback(self._background_tasks.remove)
 
     async def _get_service_info(self, zeroconf: Zeroconf, service_type: str, name: str) -> None:
-        """Get service information, if IP matches."""
+        """Get service information, if they belong to the expected device."""
         service_info = AsyncServiceInfo(service_type, name)
         update = {
             DEVICEAPI: self._get_device_info,
@@ -258,13 +274,22 @@ class Device:
             else:
                 await service_info.async_request(zeroconf, timeout=1000, question_type=DNSQuestionType.QM)
 
-        if not service_info.addresses or self.ip not in service_info.parsed_addresses():
+        if not service_info.addresses:
             return  # No need to continue, if there are no relevant service information
+        addresses = service_info.parsed_addresses()
+        info = self.info_from_service(service_info)
+        if not info or not self._belongs_to_device(service_type, info, addresses):
+            return
 
+        if self.ip not in addresses:
+            new_ip = str(ip_address(info.address))
+            self._logger.info("Device %s moved from %s to %s.", self.serial_number, self.ip, new_ip)
+            self.ip = new_ip
+            # The plcnet API moved as well, but might have been announced before the device API and was ignored therefore.
+            await self._browse()
         self._logger.debug("Updating service info of %s for %s", service_type, service_info.server_key)
-        if info := self.info_from_service(service_info):
-            self._info[service_type] = info
-            await update[service_type]()
+        self._info[service_type] = info
+        await update[service_type]()
 
     @staticmethod
     def info_from_service(service_info: ServiceInfo) -> ZeroconfServiceInfo | None:

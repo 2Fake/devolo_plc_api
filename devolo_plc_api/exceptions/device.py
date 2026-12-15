@@ -4,9 +4,12 @@
 class DeviceNotFound(Exception):
     """The device was not found."""
 
-    def __init__(self, ip: str) -> None:
+    def __init__(self, ip: str, serial_number: str | None = None) -> None:
         """Initialize error."""
-        super().__init__(f"The device {ip} did not answer.")
+        if serial_number:
+            super().__init__(f"The device with serial number {serial_number} was found neither at {ip} nor elsewhere.")
+        else:
+            super().__init__(f"The device {ip} did not answer.")
 
 
 class DeviceCommunicationError(Exception):

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import socket
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 from unittest.mock import AsyncMock, Mock
 
 from zeroconf import ServiceStateChange, Zeroconf
@@ -39,15 +39,28 @@ class MockAsyncServiceInfo(AsyncServiceInfo):
     """AsyncServiceInfo object with pre-filled information."""
 
     async_request = AsyncMock()
+    ip: str | None = None
+    changed_properties: ClassVar[dict[str, str]] = {}
 
     def __init__(self, service_type: str, name: str) -> None:
         """Initialize the service info."""
         test_data = load_test_data()
+        info = test_data.device_info[service_type]
         super().__init__(
             service_type,
             name,
-            port=test_data.device_info[service_type].port,
-            properties=test_data.device_info[service_type].properties,
+            port=info.port,
+            properties={**info.properties, **{k: v for k, v in self.changed_properties.items() if k in info.properties}},
             server=test_data.hostname,
-            addresses=[socket.inet_aton(test_data.ip)],
+            addresses=[socket.inet_aton(self.ip or test_data.ip)],
         )
+
+    @classmethod
+    def at(cls, ip: str, **properties: str) -> type[MockAsyncServiceInfo]:
+        """
+        Answer like the test device, but at a different IP address and with different properties.
+
+        :param ip: IP address the service is announced at
+        :param properties: Properties to change, if the service announces them
+        """
+        return type(cls.__name__, (cls,), {"ip": ip, "changed_properties": properties})
