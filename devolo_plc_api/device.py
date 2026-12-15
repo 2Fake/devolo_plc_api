@@ -140,7 +140,7 @@ class Device:
         else:
             self._zeroconf = self._zeroconf_instance
         await self._get_zeroconf_info()
-        if not self._info[DEVICEAPI].properties:
+        if not self._zeroconf_info_complete():
             await self._retry_zeroconf_info()
         if not self.device:
             raise DeviceNotFound(self.ip, None if self.serial_number == "0" else self.serial_number)
@@ -223,12 +223,15 @@ class Device:
         """Browse for the desired mDNS service types and wait for their information."""
         counter = 0
         await self._browse()
-        while (
-            not self._info[DEVICEAPI].properties
-            or (not self._info[PLCNETAPI].properties and self.mt_number not in DEVICES_WITHOUT_PLCNET)
-        ) and counter < self.MDNS_TIMEOUT:
+        while not self._zeroconf_info_complete() and counter < self.MDNS_TIMEOUT:
             counter += 1
             await asyncio.sleep(0.01)
+
+    def _zeroconf_info_complete(self) -> bool:
+        """Check if the device API and, if the device has one, the plcnet API were found."""
+        return bool(self._info[DEVICEAPI].properties) and (
+            bool(self._info[PLCNETAPI].properties) or self.mt_number in DEVICES_WITHOUT_PLCNET
+        )
 
     async def _browse(self) -> None:
         """(Re)start browsing for the desired mDNS service types."""

@@ -21,28 +21,37 @@ class TestDevice:
     """Test devolo_plc_api.device.Device class."""
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("device_type", [DeviceType.PLC, DeviceType.REPEATER])
+    @pytest.mark.parametrize(
+        ("device_type", "unicast"),
+        [
+            (DeviceType.PLC, [DEVICEAPI, PLCNETAPI]),
+            (DeviceType.PLC, [DEVICEAPI]),
+            (DeviceType.PLC, [PLCNETAPI]),
+            (DeviceType.PLC, []),
+            (DeviceType.REPEATER, [DEVICEAPI]),
+            (DeviceType.REPEATER, []),
+        ],
+        ids=[
+            "plc-unicast_both",
+            "plc-unicast_deviceapi",
+            "plc-unicast_plcnetapi",
+            "plc-unicast_none",
+            "repeater-unicast_deviceapi",
+            "repeater-unicast_none",
+        ],
+    )
     @pytest.mark.usefixtures("service_browser")
-    async def test_async_connect(self, mock_device: Device, snapshot: SnapshotAssertion):
-        """Test that connecting to a device collects information from the APIs the device has."""
+    async def test_async_connect(self, mock_device: Device, device_type: DeviceType, snapshot: SnapshotAssertion):
+        """Test that connecting to a device collects information from the APIs it has, whichever answer via unicast."""
         await mock_device.async_connect()
         assert mock_device._connected
-        assert mock_device == snapshot
+        assert mock_device == snapshot(name=device_type.name)
         await mock_device.async_disconnect()
 
         await mock_device.async_connect(session_instance=AsyncMock())
         assert mock_device._connected
-        assert mock_device == snapshot
+        assert mock_device == snapshot(name=f"{device_type.name}_session_instance", diff=device_type.name)
         await mock_device.async_disconnect()
-
-    @pytest.mark.asyncio
-    async def test_sync_connect_multicast(self, test_data: TestData):
-        """Test that devices having trouble with unicast zeroconf are queried twice."""
-        with patch("devolo_plc_api.device.Device._get_zeroconf_info") as get_zeroconf_info, pytest.raises(DeviceNotFound):
-            device = Device(test_data.ip)
-            await device.async_connect()
-            assert device._multicast
-            assert get_zeroconf_info.call_count == 2
 
     @pytest.mark.asyncio
     @pytest.mark.usefixtures("service_browser")

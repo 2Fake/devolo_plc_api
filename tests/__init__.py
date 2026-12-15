@@ -16,6 +16,7 @@ from devolo_plc_api.zeroconf import ZeroconfServiceInfo
 
 if TYPE_CHECKING:
     from syrupy.location import PyTestLocation
+    from syrupy.types import SnapshotIndex
 
 
 class DeviceType(Enum):
@@ -26,12 +27,20 @@ class DeviceType(Enum):
 
 
 class DifferentDirectoryExtension(AmberSnapshotExtension):
-    """Extention for Syrupy to change the directory in which snapshots are stored."""
+    """Extention for Syrupy to change the directory in which snapshots are stored and how custom names are used."""
 
     @classmethod
     def dirname(cls: type[DifferentDirectoryExtension], *, test_location: PyTestLocation) -> str:
         """Store snapshots in `snapshots`rather than `__snapshots__`."""
         return str(Path(test_location.filepath).parent.joinpath("snapshots"))
+
+    @classmethod
+    def get_snapshot_name(cls, *, test_location: PyTestLocation, index: SnapshotIndex = 0) -> str:
+        """Share snapshots with a custom name between the parameters of a test."""
+        if isinstance(index, str):
+            prefix = f"{test_location.classname}." if test_location.classname else ""
+            return f"{prefix}{test_location.methodname}[{index}]"
+        return super().get_snapshot_name(test_location=test_location, index=index)
 
 
 @dataclass

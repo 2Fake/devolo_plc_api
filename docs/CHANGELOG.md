@@ -22,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Fixed
 
 - The device API of a different device announced at the device's IP address is no longer silently taken over
+- Devices are queried via multicast as well, if only their plcnet API is missing after querying via unicast
 
 ## [v1.6.0] - 2026/10/13
 
