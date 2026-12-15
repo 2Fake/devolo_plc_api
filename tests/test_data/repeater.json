@@ -1,0 +1,20 @@
+{
+    "device_info": {
+        "_dvl-deviceapi._tcp.local.": {
+            "address": "192.0.2.1",
+            "port": 80,
+            "properties": {
+                "FirmwareDate": "2020-06-29",
+                "FirmwareVersion": "5.5.1",
+                "SN": "1234567890123456",
+                "MT": "3256",
+                "Product": "WiFi 6 Repeater 5400",
+                "Path": "1234567890abcdef",
+                "Version": "v0",
+                "Features": "wifi1"
+            }
+        }
+    },
+    "hostname": "device.local",
+    "ip": "192.0.2.1"
+}

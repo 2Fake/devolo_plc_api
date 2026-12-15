@@ -21,33 +21,17 @@ class TestDevice:
     """Test devolo_plc_api.device.Device class."""
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("device_type", [DeviceType.PLC])
-    @pytest.mark.usefixtures("service_browser")
-    async def test_async_connect_plc(self, mock_device: Device, snapshot: SnapshotAssertion):
-        """Test that connecting to a device collects information from the APIs."""
+    @pytest.mark.parametrize("device_type", [DeviceType.PLC, DeviceType.REPEATER])
+    @pytest.mark.usefixtures("service_browser", "sleep")
+    async def test_async_connect(self, mock_device: Device, snapshot: SnapshotAssertion):
+        """Test that connecting to a device collects information from the APIs the device has."""
         await mock_device.async_connect()
         assert mock_device._connected
-        assert mock_device.device
-        assert mock_device.plcnet
         assert mock_device == snapshot
         await mock_device.async_disconnect()
 
         await mock_device.async_connect(session_instance=AsyncMock())
         assert mock_device._connected
-        assert mock_device.device
-        assert mock_device.plcnet
-        assert mock_device == snapshot
-        await mock_device.async_disconnect()
-
-    @pytest.mark.asyncio
-    @pytest.mark.parametrize("device_type", [DeviceType.REPEATER])
-    @pytest.mark.usefixtures("service_browser")
-    async def test_async_connect_repeater(self, mock_device: Device, snapshot: SnapshotAssertion):
-        """Test that connecting to a device collects information from the APIs."""
-        await mock_device.async_connect()
-        assert mock_device._connected
-        assert mock_device.device
-        assert not mock_device.plcnet
         assert mock_device == snapshot
         await mock_device.async_disconnect()
 
@@ -61,14 +45,14 @@ class TestDevice:
             assert get_zeroconf_info.call_count == 2
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("device_type", [DeviceType.PLC])
     @pytest.mark.usefixtures("service_browser")
-    async def test_async_connect_not_found(self, mock_device: Device, sleep: AsyncMock):
-        """Test that an exception is raised if both APIs are not available."""
+    async def test_async_connect_not_found(self, sleep: AsyncMock):
+        """Test that an exception is raised if no device is announced at the IP address."""
+        device = Device(ip="192.0.2.2")
         with pytest.raises(DeviceNotFound):
-            await mock_device.async_connect()
-            assert not mock_device._connected
-            assert sleep.call_count == Device.MDNS_TIMEOUT
+            await device.async_connect()
+        assert not device._connected
+        assert sleep.call_count == 2 * Device.MDNS_TIMEOUT  # Unicast and multicast
 
     def test_connect(self, mock_device: Device):
         """Test that the sync connect method just calls the async connect method."""
@@ -77,7 +61,6 @@ class TestDevice:
             assert ac.call_count == 1
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("device_type", [DeviceType.PLC])
     @pytest.mark.usefixtures("service_browser")
     async def test_set_password(self, mock_device: Device):
         """Test setting a device password is also reflected in the APIs."""
@@ -89,7 +72,6 @@ class TestDevice:
         assert mock_device.plcnet.password == "super_secret"
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("device_type", [DeviceType.PLC])
     @pytest.mark.usefixtures("http_client", "service_browser")
     async def test_async_disconnect(self, mock_device: Device):
         """Test that disconnecting from a device cleans up Zeroconf and the HTTP client."""
@@ -112,7 +94,6 @@ class TestDevice:
             assert ad.call_count == 1
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("device_type", [DeviceType.PLC])
     @pytest.mark.usefixtures("service_browser")
     async def test_async_context_manager(self, test_data: TestData):
         """Test the async context manager."""
@@ -121,7 +102,6 @@ class TestDevice:
         assert not device._connected
 
     @pytest.mark.usefixtures("service_browser")
-    @pytest.mark.parametrize("device_type", [DeviceType.PLC])
     def test_context_manager(self, test_data: TestData):
         """Test the sync context manager."""
         with Device(test_data.ip) as device:
@@ -140,7 +120,6 @@ class TestDevice:
 
     @pytest.mark.asyncio
     @pytest.mark.usefixtures("service_browser", "sleep")
-    @pytest.mark.parametrize("device_type", [DeviceType.PLC])
     async def test_get_service_info_alien(self, mock_info_from_service: Mock):
         """Test ignoring alien information discovered via mDNS."""
         with pytest.raises(DeviceNotFound):
@@ -151,7 +130,6 @@ class TestDevice:
 
     @pytest.mark.asyncio
     @pytest.mark.usefixtures("service_browser")
-    @pytest.mark.parametrize("device_type", [DeviceType.PLC])
     async def test_async_connect_serial_number(self, test_data: TestData):
         """Test that a device given by serial number is found by it instead of by its IP address."""
         with patch("asyncio.sleep"), pytest.raises(DeviceNotFound, match="9876543210987654"):
@@ -166,7 +144,6 @@ class TestDevice:
             assert device.plcnet.url.startswith(f"http://{test_data.ip}:")
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("device_type", [DeviceType.PLC])
     @pytest.mark.usefixtures("service_browser")
     async def test_follow_device(self, mock_device: Device, test_data: TestData):
         """Test that the APIs follow the device, if it announces a new IP address or path, but not a different device."""
@@ -186,6 +163,7 @@ class TestDevice:
             await mock_device._get_service_info(Mock(), PLCNETAPI, PLCNETAPI)  # Ignored, as the device API did not move yet
             assert mock_device.mac == "AABBCCDDEE00"
             await mock_device._get_service_info(Mock(), DEVICEAPI, DEVICEAPI)
+            await asyncio.sleep(0)  # The plcnet API is found after the device API
             await asyncio.gather(*mock_device._background_tasks)
 
         assert mock_device.ip == "192.0.2.3"

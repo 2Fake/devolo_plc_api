@@ -5,13 +5,14 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from syrupy.assertion import SnapshotAssertion
 
 from devolo_plc_api import hops, lost_maps, neighboring_plc_networks, temperature, wifi_qr_code, wire_length
 from devolo_plc_api.device_api.wifinetwork_pb2 import WPA_2, WifiGuestAccessGet
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from syrupy.assertion import SnapshotAssertion
 
     from devolo_plc_api.device_api import SupportInfoDump
 

@@ -15,14 +15,11 @@ from devolo_plc_api.plcnet_api.identifydevice_pb2 import IdentifyDeviceResponse
 from devolo_plc_api.plcnet_api.pairdevice_pb2 import PairDeviceStart
 from devolo_plc_api.plcnet_api.setuserdevicename_pb2 import SetUserDeviceNameResponse
 
-from . import DeviceType
-
 
 class TestPlcApi:
     """Test devolo_plc_api.plcnet_api.plcnetapi.PlcNetApi class."""
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("device_type", [DeviceType.PLC])
     @pytest.mark.usefixtures("block_communication", "service_browser")
     @pytest.mark.httpx2_mock(can_send_already_matched_responses=True)
     async def test_wrong_password_type(self, httpx2_mock: HTTPXMock, mock_device: Device):
@@ -111,7 +108,6 @@ class TestPlcApi:
         assert plcnet_api.set_user_device_name("Test")
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("device_type", [DeviceType.PLC])
     @pytest.mark.usefixtures("block_communication", "service_browser")
     async def test_device_unavailable(self, httpx2_mock: HTTPXMock, mock_device: Device):
         """Test device being unavailable."""
@@ -124,7 +120,6 @@ class TestPlcApi:
         assert len(httpx2_mock.get_requests()) == 3
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("device_type", [DeviceType.PLC])
     @pytest.mark.usefixtures("block_communication", "service_browser")
     async def test_attribute_error(self, mock_device: Device):
         """Test raising on calling not existing method."""

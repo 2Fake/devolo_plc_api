@@ -1,5 +1,5 @@
 # serializer version: 1
-# name: TestDevice.test_async_connect_plc[DeviceType.PLC]
+# name: TestDevice.test_async_connect[DeviceType.PLC]
   Device(
     MDNS_TIMEOUT=300,
     device=DeviceApi(
@@ -14,18 +14,18 @@
     hostname='device.local',
     ip='192.0.2.1',
     mac='AABBCCDDEEFF',
-    mt_number='3046',
+    mt_number='3056',
     password='',
     plcnet=PlcNetApi(
       password='',
       url='http://192.0.2.1:80/1234567890abcdef/v0/',
     ),
-    product='dLAN pro 1200+ WiFi ac',
+    product='Magic 2 WiFi next',
     serial_number='1234567890123456',
     technology='hpav',
   )
 # ---
-# name: TestDevice.test_async_connect_plc[DeviceType.PLC].1
+# name: TestDevice.test_async_connect[DeviceType.PLC].1
   Device(
     MDNS_TIMEOUT=300,
     device=DeviceApi(
@@ -40,18 +40,18 @@
     hostname='device.local',
     ip='192.0.2.1',
     mac='AABBCCDDEEFF',
-    mt_number='3046',
+    mt_number='3056',
     password='',
     plcnet=PlcNetApi(
       password='',
       url='http://192.0.2.1:80/1234567890abcdef/v0/',
     ),
-    product='dLAN pro 1200+ WiFi ac',
+    product='Magic 2 WiFi next',
     serial_number='1234567890123456',
     technology='hpav',
   )
 # ---
-# name: TestDevice.test_async_connect_repeater[DeviceType.REPEATER]
+# name: TestDevice.test_async_connect[DeviceType.REPEATER]
   Device(
     MDNS_TIMEOUT=300,
     device=DeviceApi(
@@ -66,10 +66,33 @@
     hostname='device.local',
     ip='192.0.2.1',
     mac='',
-    mt_number='3046',
+    mt_number='3256',
     password='',
     plcnet=None,
-    product='dLAN pro 1200+ WiFi ac',
+    product='WiFi 6 Repeater 5400',
+    serial_number='1234567890123456',
+    technology='',
+  )
+# ---
+# name: TestDevice.test_async_connect[DeviceType.REPEATER].1
+  Device(
+    MDNS_TIMEOUT=300,
+    device=DeviceApi(
+      features=list([
+        'wifi1',
+      ]),
+      password='',
+      url='http://192.0.2.1:80/1234567890abcdef/v0/',
+    ),
+    firmware_date=datetime.date(2020, 6, 29),
+    firmware_version='5.5.1',
+    hostname='device.local',
+    ip='192.0.2.1',
+    mac='',
+    mt_number='3256',
+    password='',
+    plcnet=None,
+    product='WiFi 6 Repeater 5400',
     serial_number='1234567890123456',
     technology='',
   )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections import OrderedDict
 from functools import partial
 from typing import TYPE_CHECKING
@@ -28,21 +29,28 @@ pytest_plugins = [
 ]
 
 
-@pytest.fixture(scope="session")
-def test_data() -> TestData:
-    """Load test data."""
-    return load_test_data()
+@pytest.fixture
+def device_type() -> DeviceType:
+    """Type of the device to test with, unless a test parametrizes it."""
+    return DeviceType.PLC
 
 
 @pytest.fixture
-def block_communication() -> Generator[None, None, None]:
-    """Block external communication."""
+def test_data(device_type: DeviceType) -> TestData:
+    """Load test data of the device type."""
+    return load_test_data(device_type)
+
+
+@pytest.fixture
+def block_communication(test_data: TestData) -> Generator[None, None, None]:
+    """Block external communication and answer mDNS requests from the test data."""
     adapter = OrderedDict()
     adapter["eth0"] = Adapter(name="eth0", nice_name="eth0", ips=[IP("192.0.2.100", network_prefix=24, nice_name="eth0")])
     with (
         patch("devolo_plc_api.device.get_adapters", return_value=adapter.values()),
         patch("devolo_plc_api.device.AsyncZeroconf", AsyncMock),
         patch("devolo_plc_api.device.AsyncServiceInfo", MockAsyncServiceInfo),
+        patch.object(MockAsyncServiceInfo, "test_data", test_data, create=True),
     ):
         yield
 
@@ -69,15 +77,15 @@ def mock_info_from_service() -> Generator[Mock, None, None]:
 
 @pytest.fixture(name="sleep")
 def patch_sleep() -> Generator[AsyncMock, None, None]:
-    """Don't sleep anywhere except if marked as allowed."""
-    with patch("time.sleep"), patch("asyncio.sleep") as sleep:
+    """Don't sleep anywhere except if marked as allowed. Let other tasks run, though, as a real sleep would."""
+    with patch("time.sleep"), patch("asyncio.sleep", side_effect=partial(asyncio.sleep, 0)) as sleep:
         yield sleep
 
 
 @pytest.fixture
-def service_browser(device_type: DeviceType) -> Generator[None, None, None]:
-    """Patch mDNS service browser."""
-    service_browser = partial(MockServiceBrowser, device_type=device_type)
+def service_browser(test_data: TestData) -> Generator[None, None, None]:
+    """Patch mDNS service browser to find the services of the test data."""
+    service_browser = partial(MockServiceBrowser, test_data=test_data)
     with (
         patch("devolo_plc_api.device.AsyncServiceBrowser", service_browser),
         patch("devolo_plc_api.network.ServiceBrowser", service_browser),
