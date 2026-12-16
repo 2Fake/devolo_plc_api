@@ -20,7 +20,8 @@ from devolo_plc_api.device_api import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator
+    import asyncio
+    from collections.abc import AsyncGenerator, Generator
 
     from tests import TestData
 
@@ -31,6 +32,15 @@ async def device_api(test_data: TestData, feature: str) -> AsyncGenerator[Device
     test_data.device_info[SERVICE_TYPE].properties["Features"] = feature
     async with AsyncClient() as client:
         yield DeviceApi(test_data.ip, client, test_data.device_info[SERVICE_TYPE])
+
+
+@pytest.fixture
+def sync_device_api(test_data: TestData, feature: str, runner: asyncio.Runner) -> Generator[DeviceApi, None, None]:
+    """Yield a prepared DeviceApi object to be used synchronously."""
+    test_data.device_info[SERVICE_TYPE].properties["Features"] = feature
+    client = AsyncClient()
+    yield DeviceApi(test_data.ip, client, test_data.device_info[SERVICE_TYPE], runner)
+    runner.run(client.aclose())
 
 
 @pytest.fixture(scope="session")

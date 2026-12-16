@@ -27,6 +27,7 @@ from .wifinetwork_pb2 import (
 )
 
 if TYPE_CHECKING:
+    import asyncio
     from collections.abc import Callable
     from typing import Concatenate, ParamSpec
 
@@ -65,11 +66,12 @@ class DeviceApi(Protobuf):
     :param ip: IP address of the device to communicate with
     :param session: HTTP client session
     :param info: Information collected from the mDNS query
+    :param runner: Runner to call the methods synchronously in, if the device was connected synchronously
     """
 
-    def __init__(self, ip: str, session: AsyncClient, info: ZeroconfServiceInfo) -> None:
+    def __init__(self, ip: str, session: AsyncClient, info: ZeroconfServiceInfo, runner: asyncio.Runner | None = None) -> None:
         """Initialize the device API."""
-        super().__init__()
+        super().__init__(runner)
 
         self._ip = ip
         # HC gateway has no Path, it has a path.

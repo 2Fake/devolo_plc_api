@@ -21,9 +21,6 @@ if TYPE_CHECKING:
 class MockServiceBrowser:
     """Mock of the ServiceBrowser."""
 
-    _async_start = AsyncMock()
-    _async_cancel = AsyncMock()
-    async_cancel = AsyncMock()
     cancel = Mock()
 
     def __init__(
@@ -60,6 +57,20 @@ class MockServiceBrowser:
                 )
             else:
                 handlers[0](zeroconf, service_type, service_type, ServiceStateChange.Added)
+
+
+class MockAsyncServiceBrowser(MockServiceBrowser):
+    """Mock of the AsyncServiceBrowser, which belongs to the event loop it was started in."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """Start browsing in the running event loop."""
+        super().__init__(*args, **kwargs)
+        self._loop = asyncio.get_running_loop()
+
+    async def async_cancel(self) -> None:
+        """Cancel browsing, which fails like the real one, if called from a different event loop than it was started in."""
+        if asyncio.get_running_loop() is not self._loop:
+            raise RuntimeError("Browser attached to a different loop")  # noqa: EM101, TRY003
 
 
 class MockAsyncServiceInfo(AsyncServiceInfo):

@@ -32,8 +32,8 @@ class ApiStubGenerator(ASTStubGenerator):
         """Add sync methods."""
         output = copy(self._output)
         for i in range(len(output)):
-            if "async" in output[i]:
-                self.add(output[i].replace("async_", "").replace("async ", ""))
+            if output[i].lstrip().startswith("async def async_"):
+                self.add(output[i].replace("async def async_", "def "))
 
 
 def generate_stubs() -> None:
