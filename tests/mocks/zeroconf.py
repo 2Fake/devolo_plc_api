@@ -33,13 +33,25 @@ class MockServiceBrowser:
         handlers: list[Callable],
         *,
         test_data: TestData | None = None,
+        unicast: list[str] | None = None,
         **kwargs: Any,
     ) -> None:
-        """Initialize the service browser. With test data given, only find the services in there."""
+        """
+        Report the browsed service types as found, the plcnet API one event loop iteration after the others.
+
+        :param zeroconf: Zeroconf instance to pass to the handler
+        :param type_: Service types to browse for
+        :param handlers: Handlers to report found services to, of which only the first one is used
+        :param test_data: If given, only report service types the test data contains
+        :param unicast: If given, only report these service types when browsing via unicast, i.e. with an addr
+        :param kwargs: Further arguments of the real service browser, of which only addr is used
+        """
         if isinstance(type_, str):
             type_ = [type_]
         if test_data:
             type_ = [service_type for service_type in type_ if service_type in test_data.device_info]
+        if kwargs.get("addr") and unicast is not None:
+            type_ = [service_type for service_type in type_ if service_type in unicast]
         for service_type in type_:
             if service_type == SERVICE_TYPE:
                 # Devices answer each service type on its own, so the plcnet API is found after the device API.

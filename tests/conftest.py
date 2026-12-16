@@ -81,9 +81,15 @@ def mock_info_from_service() -> Generator[Mock, None, None]:
 
 
 @pytest.fixture
-def service_browser(test_data: TestData) -> Generator[None, None, None]:
+def unicast(test_data: TestData) -> list[str]:
+    """Service types the device answers via unicast, unless a test parametrizes it."""
+    return list(test_data.device_info)
+
+
+@pytest.fixture
+def service_browser(test_data: TestData, unicast: list[str]) -> Generator[None, None, None]:
     """Patch mDNS service browser to find the services of the test data."""
-    service_browser = partial(MockServiceBrowser, test_data=test_data)
+    service_browser = partial(MockServiceBrowser, test_data=test_data, unicast=unicast)
     with (
         patch("devolo_plc_api.device.AsyncServiceBrowser", service_browser),
         patch("devolo_plc_api.network.ServiceBrowser", service_browser),
