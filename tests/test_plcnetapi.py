@@ -1,7 +1,6 @@
 """Test communicating with a the plcnet API."""
 
 from http import HTTPStatus
-from unittest.mock import patch
 
 import pytest
 from httpx2 import ConnectTimeout
@@ -114,7 +113,7 @@ class TestPlcApi:
         await mock_device.async_connect()
         assert mock_device.plcnet
         httpx2_mock.add_exception(ConnectTimeout(""), is_reusable=True)
-        with pytest.raises(DeviceUnavailable), patch("asyncio.sleep"):
+        with pytest.raises(DeviceUnavailable):
             await mock_device.plcnet.async_get_network_overview()
         await mock_device.async_disconnect()
         assert len(httpx2_mock.get_requests()) == 3
