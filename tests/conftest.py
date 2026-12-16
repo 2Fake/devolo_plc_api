@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections import OrderedDict
 from functools import partial
 from typing import TYPE_CHECKING
@@ -15,6 +14,7 @@ from ifaddr import IP, Adapter
 from devolo_plc_api import Device
 
 from . import DeviceType, DifferentDirectoryExtension, TestData, load_test_data
+from .mocks.loop import TestEventLoop
 from .mocks.zeroconf import MockAsyncServiceInfo, MockServiceBrowser
 
 if TYPE_CHECKING:
@@ -27,6 +27,11 @@ pytest_plugins = [
     "tests.fixtures.plcnet_api",
     "tests.fixtures.postprocessing",
 ]
+
+
+def pytest_asyncio_loop_factories() -> dict[str, type[TestEventLoop]]:
+    """Run async tests in an event loop, in which time passes instantly."""
+    return {"test_loop": TestEventLoop}
 
 
 @pytest.fixture
@@ -73,13 +78,6 @@ def mock_info_from_service() -> Generator[Mock, None, None]:
     """Patch reading info from mDNS entries."""
     with patch("devolo_plc_api.device.Device.info_from_service") as ifs:
         yield ifs
-
-
-@pytest.fixture(name="sleep")
-def patch_sleep() -> Generator[AsyncMock, None, None]:
-    """Don't sleep anywhere except if marked as allowed. Let other tasks run, though, as a real sleep would."""
-    with patch("time.sleep"), patch("asyncio.sleep", side_effect=partial(asyncio.sleep, 0)) as sleep:
-        yield sleep
 
 
 @pytest.fixture

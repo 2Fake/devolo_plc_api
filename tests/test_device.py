@@ -22,7 +22,7 @@ class TestDevice:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("device_type", [DeviceType.PLC, DeviceType.REPEATER])
-    @pytest.mark.usefixtures("service_browser", "sleep")
+    @pytest.mark.usefixtures("service_browser")
     async def test_async_connect(self, mock_device: Device, snapshot: SnapshotAssertion):
         """Test that connecting to a device collects information from the APIs the device has."""
         await mock_device.async_connect()
@@ -46,13 +46,15 @@ class TestDevice:
 
     @pytest.mark.asyncio
     @pytest.mark.usefixtures("service_browser")
-    async def test_async_connect_not_found(self, sleep: AsyncMock):
-        """Test that an exception is raised if no device is announced at the IP address."""
+    async def test_async_connect_not_found(self):
+        """Test that an exception is raised after asking via unicast and via multicast, if no device is there."""
+        loop = asyncio.get_running_loop()
+        start = loop.time()
         device = Device(ip="192.0.2.2")
         with pytest.raises(DeviceNotFound):
             await device.async_connect()
         assert not device._connected
-        assert sleep.call_count == 2 * Device.MDNS_TIMEOUT  # Unicast and multicast
+        assert loop.time() - start == pytest.approx(2 * Device.MDNS_TIMEOUT * 0.01)  # Unicast and multicast
 
     def test_connect(self, mock_device: Device):
         """Test that the sync connect method just calls the async connect method."""
@@ -119,7 +121,7 @@ class TestDevice:
             assert gsi.call_count == 0
 
     @pytest.mark.asyncio
-    @pytest.mark.usefixtures("service_browser", "sleep")
+    @pytest.mark.usefixtures("service_browser")
     async def test_get_service_info_alien(self, mock_info_from_service: Mock):
         """Test ignoring alien information discovered via mDNS."""
         with pytest.raises(DeviceNotFound):
@@ -132,7 +134,7 @@ class TestDevice:
     @pytest.mark.usefixtures("service_browser")
     async def test_async_connect_serial_number(self, test_data: TestData):
         """Test that a device given by serial number is found by it instead of by its IP address."""
-        with patch("asyncio.sleep"), pytest.raises(DeviceNotFound, match="9876543210987654"):
+        with pytest.raises(DeviceNotFound, match="9876543210987654"):
             await Device(ip=test_data.ip, serial_number="9876543210987654").async_connect()
 
         serial_number = test_data.device_info[DEVICEAPI].properties["SN"]

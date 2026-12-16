@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from http import HTTPStatus
 from typing import TYPE_CHECKING
-from unittest.mock import patch
 
 import pytest
 from httpx2 import ConnectTimeout
@@ -83,7 +82,7 @@ class TestDeviceApi:
     async def test_temporary_http_error(self, device_api: DeviceApi, httpx2_mock: HTTPXMock, status_code: HTTPStatus):
         """Test raising DeviceUnavailable after retrying, if the device answers with a temporary HTTP error."""
         httpx2_mock.add_response(status_code=status_code, is_reusable=True)
-        with pytest.raises(DeviceUnavailable), patch("asyncio.sleep"):
+        with pytest.raises(DeviceUnavailable):
             await device_api.async_get_wifi_connected_station()
         assert len(httpx2_mock.get_requests()) == 3
 
@@ -387,7 +386,7 @@ class TestDeviceApi:
         await mock_device.async_connect()
         assert mock_device.device
         httpx2_mock.add_exception(ConnectTimeout(""), is_reusable=True)
-        with pytest.raises(DeviceUnavailable), patch("asyncio.sleep"):
+        with pytest.raises(DeviceUnavailable):
             await mock_device.device.async_get_wifi_connected_station()
         await mock_device.async_disconnect()
         assert len(httpx2_mock.get_requests()) == 3

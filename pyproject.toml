@@ -37,7 +37,7 @@ dev = [
 test = [
     "httpx2-pytest",
     "pytest",
-    "pytest-asyncio",
+    "pytest-asyncio>=1.4",
     "pytest-cov",
     "typing-extensions",
     "syrupy",
