@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `Device` accepts an optional `serial_number`. The device is recognized by it and followed, if its IP address changes. Without it, the device answering on first connect is followed.
 - New exception `DeviceRequestRejected`, if the device rejects a request with an HTTP client error other than 401, 408 and 429 or redirects in a loop
 - New exception `DeviceCommunicationError` as common base of `DeviceUnavailable` and `DeviceRequestRejected`
+- New class `Network` to discover devices asynchronously. The devices found share its zeroconf instance, which it closes when leaving it as async context manager or on `async_close`. An `AsyncZeroconf` instance passed in stays open.
 
 ### Changed
 
@@ -19,12 +20,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Synchronous API methods require connecting synchronously. Otherwise they raise a `RuntimeError` pointing to their async counterpart.
 - HTTP server errors as well as 408 and 429 raise `DeviceUnavailable` and are retried instead of raising `httpx2.HTTPStatusError`
 - Connecting requires the device API. Devices only announcing the plcnet API raise `DeviceNotFound`. However, devices like that should not exist in the field.
+- Devices discovered by `discover_network` and `async_discover_network` no longer share a zeroconf instance. Each device uses an instance of its own when connecting, and the instance used for discovering is closed. To share one, use `Network`.
 
 ### Fixed
 
 - The device API of a different device announced at the device's IP address is no longer silently taken over
 - Devices are queried via multicast as well, if only their plcnet API is missing after querying via unicast
 - Disconnecting synchronously no longer fails with `RuntimeError: Event loop is closed`. A synchronously connected device keeps one event loop until it is disconnected.
+- Devices discovered by `discover_network` connect synchronously in time and completely. Before, connecting took 6 seconds and could miss the plcnet API.
+- Discovering the network no longer leaves its zeroconf instance open
 
 ## [v1.6.0] - 2026/10/13
 
