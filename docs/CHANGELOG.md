@@ -15,7 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 ### Changed
 
 - Migrate from httpx to httpx2
-- Drop support for Python 3.9
+- Drop support for Python 3.9 and 3.10
+- Synchronous API methods require connecting synchronously. Otherwise they raise a `RuntimeError` pointing to their async counterpart.
 - HTTP server errors as well as 408 and 429 raise `DeviceUnavailable` and are retried instead of raising `httpx2.HTTPStatusError`
 - Connecting requires the device API. Devices only announcing the plcnet API raise `DeviceNotFound`. However, devices like that should not exist in the field.
 
@@ -23,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 - The device API of a different device announced at the device's IP address is no longer silently taken over
 - Devices are queried via multicast as well, if only their plcnet API is missing after querying via unicast
+- Disconnecting synchronously no longer fails with `RuntimeError: Event loop is closed`. A synchronously connected device keeps one event loop until it is disconnected.
 
 ## [v1.6.0] - 2026/10/13
 

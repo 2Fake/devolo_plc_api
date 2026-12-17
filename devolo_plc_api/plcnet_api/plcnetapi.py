@@ -12,6 +12,8 @@ from .pairdevice_pb2 import PairDeviceResponse, PairDeviceStart
 from .setuserdevicename_pb2 import SetUserDeviceName, SetUserDeviceNameResponse
 
 if TYPE_CHECKING:
+    import asyncio
+
     from httpx2 import AsyncClient
 
     from devolo_plc_api.zeroconf import ZeroconfServiceInfo
@@ -24,11 +26,12 @@ class PlcNetApi(Protobuf):
     :param ip: IP address of the device to communicate with
     :param session: HTTP client session
     :param info: Information collected from the mDNS query
+    :param runner: Runner to call the methods synchronously in, if the device was connected synchronously
     """
 
-    def __init__(self, ip: str, session: AsyncClient, info: ZeroconfServiceInfo) -> None:
+    def __init__(self, ip: str, session: AsyncClient, info: ZeroconfServiceInfo, runner: asyncio.Runner | None = None) -> None:
         """Initialize the plcnet API."""
-        super().__init__()
+        super().__init__(runner)
 
         self._ip = ip
         self._mac = info.properties["PlcMacAddress"]

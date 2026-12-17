@@ -22,8 +22,7 @@ from .zeroconf import ZeroconfServiceInfo
 
 if TYPE_CHECKING:
     from types import TracebackType
-
-    from typing_extensions import Self
+    from typing import Self
 
 
 class Device:
@@ -62,6 +61,7 @@ class Device:
         self._logger = logging.getLogger(f"{self.__class__.__module__}.{self.__class__.__name__}")
         self._multicast = False
         self._password = ""
+        self._runner: asyncio.Runner | None = None
         self._session_instance: AsyncClient | None = None
         self._zeroconf_instance = zeroconf_instance
         logging.captureWarnings(capture=True)
@@ -148,7 +148,8 @@ class Device:
 
     def connect(self) -> None:
         """Connect to a device synchronous."""
-        asyncio.run(self.async_connect())
+        self._runner = self._runner or asyncio.Runner()
+        self._runner.run(self.async_connect())
 
     async def async_disconnect(self) -> None:
         """Disconnect from a device asynchronous."""
@@ -163,7 +164,10 @@ class Device:
 
     def disconnect(self) -> None:
         """Disconnect from a device synchronous."""
-        asyncio.run(self.async_disconnect())
+        if self._runner:
+            self._runner.run(self.async_disconnect())
+            self._runner.close()
+            self._runner = None
 
     async def _get_relevant_interfaces(self) -> list[str]:
         """Get the IP address of the relevant interface to reduce traffic."""
@@ -192,6 +196,7 @@ class Device:
                 ip=str(ip_address(self._info[service_type].address)),
                 session=self._session,
                 info=self._info[service_type],
+                runner=self._runner,
             )
             self.device.password = self.password
 
@@ -205,6 +210,7 @@ class Device:
                 ip=str(ip_address(self._info[service_type].address)),
                 session=self._session,
                 info=self._info[service_type],
+                runner=self._runner,
             )
             self.plcnet.password = self.password
 

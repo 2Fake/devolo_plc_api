@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections import OrderedDict
 from functools import partial
 from typing import TYPE_CHECKING
@@ -15,7 +16,7 @@ from devolo_plc_api import Device
 
 from . import DeviceType, DifferentDirectoryExtension, TestData, load_test_data
 from .mocks.loop import TestEventLoop
-from .mocks.zeroconf import MockAsyncServiceInfo, MockServiceBrowser
+from .mocks.zeroconf import MockAsyncServiceBrowser, MockAsyncServiceInfo, MockServiceBrowser
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Generator
@@ -89,12 +90,20 @@ def unicast(test_data: TestData) -> list[str]:
 @pytest.fixture
 def service_browser(test_data: TestData, unicast: list[str]) -> Generator[None, None, None]:
     """Patch mDNS service browser to find the services of the test data."""
-    service_browser = partial(MockServiceBrowser, test_data=test_data, unicast=unicast)
     with (
-        patch("devolo_plc_api.device.AsyncServiceBrowser", service_browser),
-        patch("devolo_plc_api.network.ServiceBrowser", service_browser),
+        patch(
+            "devolo_plc_api.device.AsyncServiceBrowser", partial(MockAsyncServiceBrowser, test_data=test_data, unicast=unicast)
+        ),
+        patch("devolo_plc_api.network.ServiceBrowser", partial(MockServiceBrowser, test_data=test_data, unicast=unicast)),
     ):
         yield
+
+
+@pytest.fixture
+def runner() -> Generator[asyncio.Runner, None, None]:
+    """Runner for synchronous calls, in which time passes instantly."""
+    with asyncio.Runner(loop_factory=TestEventLoop) as runner:
+        yield runner
 
 
 @pytest.fixture

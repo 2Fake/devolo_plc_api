@@ -12,7 +12,7 @@ This project implements parts of the devolo PLC devices API in Python. Communica
 Defining the system requirements with exact versions typically is difficult. But there is a tested environment:
 
 * Linux
-* Python 3.10.22
+* Python 3.11.18
 * pip 25.0.1
 * ifaddr 0.2.0
 * httpx2 2.18.0

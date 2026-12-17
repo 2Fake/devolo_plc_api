@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from abc import ABC, abstractmethod
 from hashlib import sha256
@@ -15,6 +14,7 @@ from tenacity import before_sleep_log, retry, retry_if_exception_type, stop_afte
 from devolo_plc_api.exceptions import DevicePasswordProtected, DeviceRequestRejected, DeviceUnavailable
 
 if TYPE_CHECKING:
+    import asyncio
     from collections.abc import Callable
 
 TIMEOUT = 10.0
@@ -24,7 +24,7 @@ class Protobuf(ABC):
     """Google Protobuf client as ground work."""
 
     @abstractmethod
-    def __init__(self) -> None:
+    def __init__(self, runner: asyncio.Runner | None) -> None:
         """Initialize the client."""
         self._logger = logging.getLogger(f"{self.__class__.__module__}.{self.__class__.__name__}")
 
@@ -33,6 +33,7 @@ class Protobuf(ABC):
         self._ip: str
         self._path: str
         self._port: int
+        self._runner = runner
         self._session: AsyncClient
         self._user: str
         self._version: str
@@ -41,7 +42,9 @@ class Protobuf(ABC):
         """Catch attempts to call methods synchronously."""
 
         def method(*args: Any, **kwargs: Any) -> Any:
-            return asyncio.run(getattr(self, async_method)(*args, **kwargs))
+            if not self._runner:
+                raise RuntimeError(f"Use {async_method} or connect to the device synchronously to use {attr}")  # noqa: EM102, TRY003
+            return self._runner.run(getattr(self, async_method)(*args, **kwargs))
 
         async_method = f"async_{attr}"
         if hasattr(self.__class__, async_method):

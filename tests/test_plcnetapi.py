@@ -47,11 +47,11 @@ class TestPlcApi:
         overview = await plcnet_api.async_get_network_overview()
         assert overview == network
 
-    def test_get_network_overview(self, plcnet_api: PlcNetApi, httpx2_mock: HTTPXMock, network: LogicalNetwork):
+    def test_get_network_overview(self, sync_plcnet_api: PlcNetApi, httpx2_mock: HTTPXMock, network: LogicalNetwork):
         """Test getting the network overview synchronously."""
         network_overview = GetNetworkOverview(network=network)
         httpx2_mock.add_response(content=network_overview.SerializeToString())
-        overview = plcnet_api.get_network_overview()
+        overview = sync_plcnet_api.get_network_overview()
         assert overview == network
 
     @pytest.mark.asyncio
@@ -61,11 +61,11 @@ class TestPlcApi:
         httpx2_mock.add_response(content=identify_device.SerializeToString())
         assert await plcnet_api.async_identify_device_start()
 
-    def test_identify_device_start(self, plcnet_api: PlcNetApi, httpx2_mock: HTTPXMock):
+    def test_identify_device_start(self, sync_plcnet_api: PlcNetApi, httpx2_mock: HTTPXMock):
         """Test starting identifying a device synchronously."""
         identify_device = IdentifyDeviceResponse()
         httpx2_mock.add_response(content=identify_device.SerializeToString())
-        assert plcnet_api.identify_device_start()
+        assert sync_plcnet_api.identify_device_start()
 
     @pytest.mark.asyncio
     async def test_async_identify_device_stop(self, plcnet_api: PlcNetApi, httpx2_mock: HTTPXMock):
@@ -74,11 +74,11 @@ class TestPlcApi:
         httpx2_mock.add_response(content=identify_device.SerializeToString())
         assert await plcnet_api.async_identify_device_stop()
 
-    def test_identify_device_stop(self, plcnet_api: PlcNetApi, httpx2_mock: HTTPXMock):
+    def test_identify_device_stop(self, sync_plcnet_api: PlcNetApi, httpx2_mock: HTTPXMock):
         """Test stopping identifying a device synchronously."""
         identify_device = IdentifyDeviceResponse()
         httpx2_mock.add_response(content=identify_device.SerializeToString())
-        assert plcnet_api.identify_device_stop()
+        assert sync_plcnet_api.identify_device_stop()
 
     @pytest.mark.asyncio
     async def test_async_pair_device(self, plcnet_api: PlcNetApi, httpx2_mock: HTTPXMock):
@@ -87,11 +87,11 @@ class TestPlcApi:
         httpx2_mock.add_response(content=pair_device.SerializeToString())
         assert await plcnet_api.async_pair_device()
 
-    def test_pair_device(self, plcnet_api: PlcNetApi, httpx2_mock: HTTPXMock):
+    def test_pair_device(self, sync_plcnet_api: PlcNetApi, httpx2_mock: HTTPXMock):
         """Test pairing a device synchronously."""
         pair_device = PairDeviceStart()
         httpx2_mock.add_response(content=pair_device.SerializeToString())
-        assert plcnet_api.pair_device()
+        assert sync_plcnet_api.pair_device()
 
     @pytest.mark.asyncio
     async def test_async_set_user_device_name(self, plcnet_api: PlcNetApi, httpx2_mock: HTTPXMock):
@@ -100,11 +100,11 @@ class TestPlcApi:
         httpx2_mock.add_response(content=user_device_name_set.SerializeToString())
         assert await plcnet_api.async_set_user_device_name("Test")
 
-    def test_set_user_device_name(self, plcnet_api: PlcNetApi, httpx2_mock: HTTPXMock):
+    def test_set_user_device_name(self, sync_plcnet_api: PlcNetApi, httpx2_mock: HTTPXMock):
         """Test setting a device name synchronously."""
         user_device_name_set = SetUserDeviceNameResponse()
         httpx2_mock.add_response(content=user_device_name_set.SerializeToString())
-        assert plcnet_api.set_user_device_name("Test")
+        assert sync_plcnet_api.set_user_device_name("Test")
 
     @pytest.mark.asyncio
     @pytest.mark.usefixtures("block_communication", "service_browser")

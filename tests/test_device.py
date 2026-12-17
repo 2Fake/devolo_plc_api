@@ -4,6 +4,7 @@ import asyncio
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
+from pytest_httpx2 import HTTPXMock
 from syrupy.assertion import SnapshotAssertion
 from zeroconf import ServiceStateChange
 
@@ -11,6 +12,7 @@ from devolo_plc_api.device import Device
 from devolo_plc_api.device_api import SERVICE_TYPE as DEVICEAPI
 from devolo_plc_api.exceptions import DeviceNotFound
 from devolo_plc_api.plcnet_api import SERVICE_TYPE as PLCNETAPI
+from devolo_plc_api.plcnet_api.identifydevice_pb2 import IdentifyDeviceResponse
 
 from . import DeviceType, TestData
 from .mocks.zeroconf import MockAsyncServiceInfo
@@ -40,18 +42,28 @@ class TestDevice:
             "repeater-unicast_none",
         ],
     )
-    @pytest.mark.usefixtures("service_browser")
+    @pytest.mark.usefixtures("http_client", "service_browser")
     async def test_async_connect(self, mock_device: Device, device_type: DeviceType, snapshot: SnapshotAssertion):
-        """Test that connecting to a device collects information from the APIs it has, whichever answer via unicast."""
+        """Test that connecting collects information from APIs, whichever answer via unicast, and disconnecting cleans up."""
         await mock_device.async_connect()
-        assert mock_device._connected
+        connected = mock_device._connected
+        assert connected
         assert mock_device == snapshot(name=device_type.name)
         await mock_device.async_disconnect()
+        connected = mock_device._connected
+        assert not connected
+        assert mock_device._zeroconf.async_close.call_count == 1  # type: ignore[attr-defined]
+        assert mock_device._session.aclose.call_count == 1  # type: ignore[attr-defined]
 
         await mock_device.async_connect(session_instance=AsyncMock())
-        assert mock_device._connected
+        connected = mock_device._connected
+        assert connected
         assert mock_device == snapshot(name=f"{device_type.name}_session_instance", diff=device_type.name)
         await mock_device.async_disconnect()
+        connected = mock_device._connected
+        assert not connected
+        assert mock_device._zeroconf.async_close.call_count == 1  # type: ignore[attr-defined]
+        assert mock_device._session.aclose.call_count == 0  # type: ignore[attr-defined]
 
     @pytest.mark.asyncio
     @pytest.mark.usefixtures("service_browser")
@@ -65,11 +77,28 @@ class TestDevice:
         assert not device._connected
         assert loop.time() - start == pytest.approx(2 * Device.MDNS_TIMEOUT * 0.01)  # Unicast and multicast
 
-    def test_connect(self, mock_device: Device):
-        """Test that the sync connect method just calls the async connect method."""
-        with patch("devolo_plc_api.device.Device.async_connect", new=AsyncMock()) as ac:
-            mock_device.connect()
-            assert ac.call_count == 1
+    @pytest.mark.usefixtures("service_browser")
+    def test_connect(self, mock_device: Device, httpx2_mock: HTTPXMock):
+        """Test using a device synchronously: connecting, calling its APIs and disconnecting."""
+        mock_device.connect()
+        connected = mock_device._connected
+        assert connected
+        assert mock_device.plcnet
+        httpx2_mock.add_response(content=IdentifyDeviceResponse().SerializeToString())
+        assert mock_device.plcnet.identify_device_start()
+        mock_device.disconnect()
+        connected = mock_device._connected
+        assert not connected
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("service_browser")
+    async def test_sync_call_connected_asynchronously(self, mock_device: Device):
+        """Test that calling the APIs synchronously requires connecting synchronously."""
+        await mock_device.async_connect()
+        assert mock_device.plcnet
+        with pytest.raises(RuntimeError, match="async_identify_device_start"):
+            mock_device.plcnet.identify_device_start()
+        await mock_device.async_disconnect()
 
     @pytest.mark.asyncio
     @pytest.mark.usefixtures("service_browser")
@@ -83,41 +112,23 @@ class TestDevice:
         assert mock_device.plcnet.password == "super_secret"
 
     @pytest.mark.asyncio
-    @pytest.mark.usefixtures("http_client", "service_browser")
-    async def test_async_disconnect(self, mock_device: Device):
-        """Test that disconnecting from a device cleans up Zeroconf and the HTTP client."""
-        await mock_device.async_connect()
-        await mock_device.async_disconnect()
-        assert mock_device._zeroconf.async_close.call_count == 1  # type: ignore[attr-defined]
-        assert mock_device._session.aclose.call_count == 1  # type: ignore[attr-defined]
-        assert not mock_device._connected
-
-        await mock_device.async_connect(session_instance=AsyncMock())
-        await mock_device.async_disconnect()
-        assert mock_device._zeroconf.async_close.call_count == 1  # type: ignore[attr-defined]
-        assert mock_device._session.aclose.call_count == 0  # type: ignore[attr-defined]
-        assert not mock_device._connected
-
-    def test_disconnect(self, mock_device: Device):
-        """Test that the sync disconnect method just calls the async disconnect method."""
-        with patch("devolo_plc_api.device.Device.async_disconnect", new=AsyncMock()) as ad:
-            mock_device.disconnect()
-            assert ad.call_count == 1
-
-    @pytest.mark.asyncio
     @pytest.mark.usefixtures("service_browser")
     async def test_async_context_manager(self, test_data: TestData):
         """Test the async context manager."""
         async with Device(test_data.ip) as device:
-            assert device._connected
-        assert not device._connected
+            connected = device._connected
+            assert connected
+        connected = device._connected
+        assert not connected
 
     @pytest.mark.usefixtures("service_browser")
     def test_context_manager(self, test_data: TestData):
         """Test the sync context manager."""
         with Device(test_data.ip) as device:
-            assert device._connected
-        assert not device._connected
+            connected = device._connected
+            assert connected
+        connected = device._connected
+        assert not connected
 
     @pytest.mark.asyncio
     async def test_state_change_removed(self, mock_device: Device):
