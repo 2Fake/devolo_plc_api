@@ -153,14 +153,18 @@ class Device:
 
     async def async_disconnect(self) -> None:
         """Disconnect from a device asynchronous."""
-        if self._connected:
-            if self._browser:
-                await self._browser.async_cancel()
-            if not self._zeroconf_instance:
-                await self._zeroconf.async_close()
-            if not self._session_instance:
-                await self._session.aclose()
-            self._connected = False
+        if not self._connected:
+            return
+        if self._browser:
+            await self._browser.async_cancel()
+        for task in self._background_tasks:
+            task.cancel()
+        await asyncio.gather(*self._background_tasks, return_exceptions=True)
+        if not self._zeroconf_instance:
+            await self._zeroconf.async_close()
+        if not self._session_instance:
+            await self._session.aclose()
+        self._connected = False
 
     def disconnect(self) -> None:
         """Disconnect from a device synchronous."""

@@ -16,7 +16,7 @@ from devolo_plc_api.plcnet_api import SERVICE_TYPE as PLCNETAPI
 from devolo_plc_api.plcnet_api.identifydevice_pb2 import IdentifyDeviceResponse
 
 from . import DeviceType, TestData
-from .mocks.zeroconf import MockAsyncServiceBrowser, MockAsyncServiceInfo
+from .mocks.zeroconf import MockAsyncServiceBrowser, MockAsyncServiceInfo, MockAsyncZeroconf
 
 
 @pytest.mark.usefixtures("block_communication")
@@ -136,6 +136,24 @@ class TestDevice:
         browser = device._browser
         assert isinstance(browser, MockAsyncServiceBrowser)
         assert browser.cancelled_in is browser.started_in
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("http_client")
+    async def test_async_disconnect_while_asking_other_devices(self, test_data: TestData):
+        """Test that disconnecting stops asking other devices found via multicast, which do not answer."""
+        zeroconf = MockAsyncZeroconf()
+        with patch(
+            "devolo_plc_api.device.AsyncServiceBrowser",
+            partial(MockAsyncServiceBrowser, test_data=test_data, unicast=[], others=["other"]),
+        ):
+            device = Device(ip=test_data.ip, zeroconf_instance=zeroconf)  # type: ignore[arg-type]
+            await device.async_connect()
+            await device.async_disconnect()
+            send = zeroconf.zeroconf.async_send
+            assert isinstance(send, Mock)
+            asked = send.call_count
+            await asyncio.sleep(1)
+        assert send.call_count == asked
 
     @pytest.mark.asyncio
     async def test_state_change_removed(self, mock_device: Device):
