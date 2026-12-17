@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Disconnecting synchronously no longer fails with `RuntimeError: Event loop is closed`. A synchronously connected device keeps one event loop until it is disconnected.
 - Devices discovered by `discover_network` connect synchronously in time and completely. Before, connecting took 6 seconds and could miss the plcnet API.
 - Discovering the network no longer leaves its zeroconf instance open
+- Disconnecting stops requests for service information still running, like those to other devices found via multicast, which do not answer. Before, they kept asking via a shared zeroconf instance or used the own one after it was closed.
 
 ## [v1.6.0] - 2026/10/13
 

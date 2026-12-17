@@ -6,7 +6,7 @@ import asyncio
 from collections import OrderedDict
 from functools import partial
 from typing import TYPE_CHECKING
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import pytest
 import pytest_asyncio
@@ -16,7 +16,7 @@ from devolo_plc_api import Device
 
 from . import DeviceType, DifferentDirectoryExtension, TestData, load_test_data
 from .mocks.loop import TestEventLoop
-from .mocks.zeroconf import MockAsyncServiceBrowser, MockAsyncServiceInfo
+from .mocks.zeroconf import MockAsyncServiceBrowser, MockAsyncServiceInfo, MockAsyncZeroconf
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Generator
@@ -49,13 +49,20 @@ def test_data(device_type: DeviceType) -> TestData:
 
 
 @pytest.fixture
-def block_communication(test_data: TestData) -> Generator[None, None, None]:
+def virtual_clock_runner() -> Generator[None, None, None]:
+    """Let synchronous calls run in an event loop with a virtual clock. Patching asyncio.Runner applies everywhere."""
+    with patch("asyncio.Runner", partial(asyncio.Runner, loop_factory=TestEventLoop)):
+        yield
+
+
+@pytest.fixture
+def block_communication(test_data: TestData, virtual_clock_runner: None) -> Generator[None, None, None]:
     """Block external communication and answer mDNS requests from the test data."""
     adapter = OrderedDict()
     adapter["eth0"] = Adapter(name="eth0", nice_name="eth0", ips=[IP("192.0.2.100", network_prefix=24, nice_name="eth0")])
     with (
         patch("devolo_plc_api.device.get_adapters", return_value=adapter.values()),
-        patch("devolo_plc_api.device.AsyncZeroconf", AsyncMock),
+        patch("devolo_plc_api.device.AsyncZeroconf", MockAsyncZeroconf),
         patch("devolo_plc_api.device.AsyncServiceInfo", partial(MockAsyncServiceInfo, test_data=test_data)),
     ):
         yield
