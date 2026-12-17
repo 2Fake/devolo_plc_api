@@ -6,7 +6,7 @@ import asyncio
 from collections import OrderedDict
 from functools import partial
 from typing import TYPE_CHECKING
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 import pytest_asyncio
@@ -16,7 +16,7 @@ from devolo_plc_api import Device
 
 from . import DeviceType, DifferentDirectoryExtension, TestData, load_test_data
 from .mocks.loop import TestEventLoop
-from .mocks.zeroconf import MockAsyncServiceBrowser, MockAsyncServiceInfo, MockServiceBrowser
+from .mocks.zeroconf import MockAsyncServiceBrowser, MockAsyncServiceInfo
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, Generator
@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 
 pytest_plugins = [
     "tests.fixtures.device_api",
+    "tests.fixtures.network",
     "tests.fixtures.plcnet_api",
     "tests.fixtures.postprocessing",
 ]
@@ -55,8 +56,7 @@ def block_communication(test_data: TestData) -> Generator[None, None, None]:
     with (
         patch("devolo_plc_api.device.get_adapters", return_value=adapter.values()),
         patch("devolo_plc_api.device.AsyncZeroconf", AsyncMock),
-        patch("devolo_plc_api.device.AsyncServiceInfo", MockAsyncServiceInfo),
-        patch.object(MockAsyncServiceInfo, "test_data", test_data, create=True),
+        patch("devolo_plc_api.device.AsyncServiceInfo", partial(MockAsyncServiceInfo, test_data=test_data)),
     ):
         yield
 
@@ -75,13 +75,6 @@ def mock_device(test_data: TestData) -> Device:
 
 
 @pytest.fixture
-def mock_info_from_service() -> Generator[Mock, None, None]:
-    """Patch reading info from mDNS entries."""
-    with patch("devolo_plc_api.device.Device.info_from_service") as ifs:
-        yield ifs
-
-
-@pytest.fixture
 def unicast(test_data: TestData) -> list[str]:
     """Service types the device answers via unicast, unless a test parametrizes it."""
     return list(test_data.device_info)
@@ -90,11 +83,8 @@ def unicast(test_data: TestData) -> list[str]:
 @pytest.fixture
 def service_browser(test_data: TestData, unicast: list[str]) -> Generator[None, None, None]:
     """Patch mDNS service browser to find the services of the test data."""
-    with (
-        patch(
-            "devolo_plc_api.device.AsyncServiceBrowser", partial(MockAsyncServiceBrowser, test_data=test_data, unicast=unicast)
-        ),
-        patch("devolo_plc_api.network.ServiceBrowser", partial(MockServiceBrowser, test_data=test_data, unicast=unicast)),
+    with patch(
+        "devolo_plc_api.device.AsyncServiceBrowser", partial(MockAsyncServiceBrowser, test_data=test_data, unicast=unicast)
     ):
         yield
 

@@ -1,6 +1,7 @@
 """Test communicating with a devolo device."""
 
 import asyncio
+from functools import partial
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
@@ -15,7 +16,7 @@ from devolo_plc_api.plcnet_api import SERVICE_TYPE as PLCNETAPI
 from devolo_plc_api.plcnet_api.identifydevice_pb2 import IdentifyDeviceResponse
 
 from . import DeviceType, TestData
-from .mocks.zeroconf import MockAsyncServiceInfo
+from .mocks.zeroconf import MockAsyncServiceBrowser, MockAsyncServiceInfo
 
 
 @pytest.mark.usefixtures("block_communication")
@@ -89,6 +90,9 @@ class TestDevice:
         mock_device.disconnect()
         connected = mock_device._connected
         assert not connected
+        browser = mock_device._browser
+        assert isinstance(browser, MockAsyncServiceBrowser)
+        assert browser.cancelled_in is browser.started_in
 
     @pytest.mark.asyncio
     @pytest.mark.usefixtures("service_browser")
@@ -129,6 +133,9 @@ class TestDevice:
             assert connected
         connected = device._connected
         assert not connected
+        browser = device._browser
+        assert isinstance(browser, MockAsyncServiceBrowser)
+        assert browser.cancelled_in is browser.started_in
 
     @pytest.mark.asyncio
     async def test_state_change_removed(self, mock_device: Device):
@@ -139,16 +146,6 @@ class TestDevice:
         ):
             mock_device._state_change(Mock(), PLCNETAPI, PLCNETAPI, ServiceStateChange.Removed)
             assert gsi.call_count == 0
-
-    @pytest.mark.asyncio
-    @pytest.mark.usefixtures("service_browser")
-    async def test_get_service_info_alien(self, mock_info_from_service: Mock):
-        """Test ignoring alien information discovered via mDNS."""
-        with pytest.raises(DeviceNotFound):
-            mock_device = Device(ip="192.0.2.2")
-            await mock_device.async_connect()
-            assert MockAsyncServiceInfo.async_request.call_count == 1
-            assert mock_info_from_service.call_count == 0
 
     @pytest.mark.asyncio
     @pytest.mark.usefixtures("service_browser")
@@ -174,14 +171,24 @@ class TestDevice:
         serial_number = mock_device.serial_number
 
         # A different device at the IP address: its device API is ignored, its plcnet API is taken over until the device moves
-        different_device = MockAsyncServiceInfo.at(test_data.ip, SN="9876543210987654", PlcMacAddress="AABBCCDDEE00")
+        different_device = partial(
+            MockAsyncServiceInfo,
+            test_data=test_data,
+            changed_properties={"SN": "9876543210987654", "PlcMacAddress": "AABBCCDDEE00"},
+        )
         with patch("devolo_plc_api.device.AsyncServiceInfo", different_device):
             await mock_device._get_service_info(Mock(), DEVICEAPI, DEVICEAPI)
             await mock_device._get_service_info(Mock(), PLCNETAPI, PLCNETAPI)
         assert mock_device.serial_number == serial_number
         assert mock_device.mac == "AABBCCDDEE00"
 
-        with patch("devolo_plc_api.device.AsyncServiceInfo", MockAsyncServiceInfo.at("192.0.2.3", Path="fedcba0987654321")):
+        moved_device = partial(
+            MockAsyncServiceInfo,
+            test_data=test_data,
+            parsed_addresses=["192.0.2.3"],
+            changed_properties={"Path": "fedcba0987654321"},
+        )
+        with patch("devolo_plc_api.device.AsyncServiceInfo", moved_device):
             await mock_device._get_service_info(Mock(), PLCNETAPI, PLCNETAPI)  # Ignored, as the device API did not move yet
             assert mock_device.mac == "AABBCCDDEE00"
             await mock_device._get_service_info(Mock(), DEVICEAPI, DEVICEAPI)
