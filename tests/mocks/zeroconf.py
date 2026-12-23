@@ -7,14 +7,15 @@ from functools import partial
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, Mock
 
-from zeroconf import ServiceStateChange, Zeroconf
+from zeroconf import InterfaceChoice, ServiceStateChange, Zeroconf
 from zeroconf.asyncio import AsyncServiceInfo
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
     from typing import Self
 
     from zeroconf import DNSQuestionType
+    from zeroconf._utils.net import InterfacesType
 
     from tests import TestData
 
@@ -22,9 +23,14 @@ if TYPE_CHECKING:
 class MockAsyncZeroconf:
     """AsyncZeroconf instance wrapping a mocked Zeroconf instance."""
 
-    def __init__(self) -> None:
-        """Initialize the instance."""
-        self.zeroconf = Mock(spec=Zeroconf)
+    def __init__(self, interfaces: InterfacesType = InterfaceChoice.All, zc: Zeroconf | None = None) -> None:
+        """
+        Initialize the instance.
+
+        :param interfaces: Interfaces of the real instance, not used
+        :param zc: Zeroconf instance to wrap instead of a mocked one
+        """
+        self.zeroconf = zc or Mock(spec=Zeroconf)
         self.async_close = AsyncMock()
 
     async def __aenter__(self) -> Self:
@@ -47,6 +53,7 @@ class MockAsyncServiceBrowser:
         *,
         test_data: TestData,
         unicast: list[str],
+        others: Sequence[str] = (),
         **kwargs: Any,
     ) -> None:
         """
@@ -57,6 +64,7 @@ class MockAsyncServiceBrowser:
         :param handlers: Handlers to report found services to via keyword arguments, of which only the first one is used
         :param test_data: Test data of the device, whose service types are reported
         :param unicast: Service types the device answers when browsing via unicast, i.e. with an addr
+        :param others: Names of other devices, whose services are reported, too, when browsing via multicast, i.e. without addr
         :param kwargs: Further arguments of the real service browser, of which only addr is used
         """
         self.started_in = asyncio.get_running_loop()
@@ -64,26 +72,37 @@ class MockAsyncServiceBrowser:
         if isinstance(type_, str):
             type_ = [type_]
         type_ = [service_type for service_type in type_ if service_type in test_data.device_info]
+        names = [(service_type, service_type) for service_type in type_]
         if kwargs.get("addr"):
-            type_ = [service_type for service_type in type_ if service_type in unicast]
-        for service_type in type_:
+            names = [(service_type, name) for service_type, name in names if service_type in unicast]
+        else:
+            names += [(service_type, f"{other}.{service_type}") for service_type in type_ for other in others]
+        self._reports = [
             self.started_in.call_soon(
                 partial(
                     handlers[0],
                     zeroconf=zeroconf,
                     service_type=service_type,
-                    name=service_type,
+                    name=name,
                     state_change=ServiceStateChange.Added,
                 )
             )
+            for service_type, name in names
+        ]
 
     async def async_cancel(self) -> None:
-        """Cancel browsing."""
+        """Cancel browsing, so services not reported yet are not reported anymore."""
         self.cancelled_in = asyncio.get_running_loop()
+        for report in self._reports:
+            report.cancel()
 
 
 class MockAsyncServiceInfo(AsyncServiceInfo):
-    """AsyncServiceInfo object with the information of the test device."""
+    """
+    AsyncServiceInfo object with the information of the test device.
+
+    The services of the test device are named like their type. Other devices do not answer.
+    """
 
     def __init__(
         self, type_: str, name: str, *, test_data: TestData, changed_properties: dict[str, str] | None = None, **kwargs: Any
@@ -102,7 +121,7 @@ class MockAsyncServiceInfo(AsyncServiceInfo):
         kwargs.setdefault("port", info.port)
         kwargs.setdefault("properties", {**info.properties, **changed})
         kwargs.setdefault("server", test_data.hostname)
-        kwargs.setdefault("parsed_addresses", [test_data.ip])
+        kwargs.setdefault("parsed_addresses", [test_data.ip] if name == type_ else [])
         super().__init__(type_, name, **kwargs)
 
     async def async_request(
@@ -116,6 +135,16 @@ class MockAsyncServiceInfo(AsyncServiceInfo):
         """
         Request the information, which are complete as given, if there are addresses.
 
+        Without, ask like the real method until the timeout: at once, then with doubling delays starting at 200 ms.
         The parameters are those of the real method, so calls it would reject fail here, too.
         """
-        return bool(self.addresses)
+        if self.addresses:
+            return True
+        loop = asyncio.get_running_loop()
+        last = loop.time() + timeout / 1000
+        delay = 0.2
+        while loop.time() < last:
+            zc.async_send(Mock(), addr, port)
+            await asyncio.sleep(min(delay, last - loop.time()))
+            delay *= 2
+        return False

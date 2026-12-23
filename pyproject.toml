@@ -63,6 +63,7 @@ combine-as-imports = true
 forced-separate = ["tests"]
 
 [tool.ruff.lint.per-file-ignores]
+"tests/mocks/*" = ["PLR0913"]
 "tests/*" = ["ANN201", "ARG", "PLR2004", "PT004", "PT012", "S", "SLF001"]
 "scripts/*" = ["FBT002", "INP001"]
 
