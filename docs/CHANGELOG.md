@@ -21,9 +21,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - HTTP server errors as well as 408 and 429 raise `DeviceUnavailable` and are retried instead of raising `httpx2.HTTPStatusError`
 - Connecting requires the device API. Devices only announcing the plcnet API raise `DeviceNotFound`. However, devices like that should not exist in the field.
 - Devices discovered by `discover_network` and `async_discover_network` no longer share a zeroconf instance. Each device uses an instance of its own when connecting, and the instance used for discovering is closed. To share one, use `Network`.
+- Properties of `Device` describing the device, like `ip` or `serial_number`, can no longer be overwritten
 
 ### Fixed
 
+- A correct password keeps working, if the device rejects it temporarily or if several requests are sent at once
+- If a device changes its IP address while a request is retried, the retries are sent to the new address
 - The device API of a different device announced at the device's IP address is no longer silently taken over
 - Devices are queried via multicast as well, if only their plcnet API is missing after querying via unicast
 - Disconnecting synchronously no longer fails with `RuntimeError: Event loop is closed`. A synchronously connected device keeps one event loop until it is disconnected.

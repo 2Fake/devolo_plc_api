@@ -2,6 +2,8 @@
 
 import re
 
+from devolo_plc_api.zeroconf import DEVICEAPI as SERVICE_TYPE
+
 from .deviceapi import DeviceApi
 from .multiap_pb2 import WifiMultiApGetResponse
 from .support_pb2 import SupportInfoDump
@@ -19,7 +21,6 @@ from .wifinetwork_pb2 import (
 )
 
 CONFIGLAYER_FORMAT = re.compile(rb"(([A-Z][A-Z0-9._]+)=(.+?))(?=(([A-Z][A-Z0-9._]+)=(.+))|$)", re.DOTALL)
-SERVICE_TYPE = "_dvl-deviceapi._tcp.local."
 UPDATE_AVAILABLE = UpdateFirmwareCheck.UPDATE_AVAILABLE
 UPDATE_NOT_AVAILABLE = UpdateFirmwareCheck.UPDATE_NOT_AVAILABLE
 

@@ -6,7 +6,6 @@ import pytest
 from httpx2 import ConnectTimeout
 from pytest_httpx2 import HTTPXMock
 
-from devolo_plc_api import Device
 from devolo_plc_api.exceptions import DevicePasswordProtected, DeviceUnavailable
 from devolo_plc_api.plcnet_api import LogicalNetwork, PlcNetApi
 from devolo_plc_api.plcnet_api.getnetworkoverview_pb2 import GetNetworkOverview
@@ -19,25 +18,11 @@ class TestPlcApi:
     """Test devolo_plc_api.plcnet_api.plcnetapi.PlcNetApi class."""
 
     @pytest.mark.asyncio
-    @pytest.mark.usefixtures("block_communication", "service_browser")
-    @pytest.mark.httpx2_mock(can_send_already_matched_responses=True)
-    async def test_wrong_password_type(self, httpx2_mock: HTTPXMock, mock_device: Device):
-        """Test using different password hash if original password failed."""
-        await mock_device.async_connect()
-        assert mock_device.plcnet
-        mock_device.password = "password"
-
-        httpx2_mock.add_response(status_code=HTTPStatus.UNAUTHORIZED)
+    async def test_wrong_password(self, plcnet_api: PlcNetApi, httpx2_mock: HTTPXMock):
+        """Test raising DevicePasswordProtected, if the device rejects the password."""
+        httpx2_mock.add_response(status_code=HTTPStatus.UNAUTHORIZED, is_reusable=True)
         with pytest.raises(DevicePasswordProtected):
-            await mock_device.plcnet.async_set_user_device_name("Test")
-            assert mock_device.plcnet.password == "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8"
-
-        httpx2_mock.add_response(status_code=HTTPStatus.UNAUTHORIZED)
-        with pytest.raises(DevicePasswordProtected):
-            await mock_device.plcnet.async_set_user_device_name("Test")
-            assert mock_device.plcnet.password == "113459eb7bb31bddee85ade5230d6ad5d8b2fb52879e00a84ff6ae1067a210d3"
-
-        await mock_device.async_disconnect()
+            await plcnet_api.async_set_user_device_name("Test")
 
     @pytest.mark.asyncio
     async def test_async_get_network_overview(self, plcnet_api: PlcNetApi, httpx2_mock: HTTPXMock, network: LogicalNetwork):
@@ -107,22 +92,15 @@ class TestPlcApi:
         assert sync_plcnet_api.set_user_device_name("Test")
 
     @pytest.mark.asyncio
-    @pytest.mark.usefixtures("block_communication", "service_browser")
-    async def test_device_unavailable(self, httpx2_mock: HTTPXMock, mock_device: Device):
+    async def test_device_unavailable(self, plcnet_api: PlcNetApi, httpx2_mock: HTTPXMock):
         """Test device being unavailable."""
-        await mock_device.async_connect()
-        assert mock_device.plcnet
         httpx2_mock.add_exception(ConnectTimeout(""), is_reusable=True)
         with pytest.raises(DeviceUnavailable):
-            await mock_device.plcnet.async_get_network_overview()
-        await mock_device.async_disconnect()
+            await plcnet_api.async_get_network_overview()
         assert len(httpx2_mock.get_requests()) == 3
 
     @pytest.mark.asyncio
-    @pytest.mark.usefixtures("block_communication", "service_browser")
-    async def test_attribute_error(self, mock_device: Device):
+    async def test_attribute_error(self, plcnet_api: PlcNetApi):
         """Test raising on calling not existing method."""
-        await mock_device.async_connect()
-        assert mock_device.plcnet
         with pytest.raises(AttributeError):
-            mock_device.plcnet.test()  # type: ignore[union-attr]
+            plcnet_api.test()  # type: ignore[attr-defined]

@@ -1,15 +1,15 @@
 """The devolo plcnet API."""
 
+from devolo_plc_api.zeroconf import DEVICES_WITHOUT_PLCNET, PLCNETAPI as SERVICE_TYPE
+
 from .getnetworkoverview_pb2 import GetNetworkOverview
 from .plcnetapi import PlcNetApi
 
-DEVICES_WITHOUT_PLCNET = ["3046", "3047", "3048", "3049", "3254", "3255", "3256"]
 GHN_SPIRIT = GetNetworkOverview.Device.GHN_SPIRIT
 HPAV_PANTHER = GetNetworkOverview.Device.HPAV_PANTHER
 HPAV_THUNDERBOLT = GetNetworkOverview.Device.HPAV_THUNDERBOLT
 LOCAL = GetNetworkOverview.Device.LOCAL
 REMOTE = GetNetworkOverview.Device.REMOTE
-SERVICE_TYPE = "_dvl-plcnetapi._tcp.local."
 
 DataRate = GetNetworkOverview.DataRate
 Device = GetNetworkOverview.Device

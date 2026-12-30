@@ -1,30 +1,31 @@
 """Fixtures for plcnet API tests."""
 
-import asyncio
 from collections.abc import AsyncGenerator, Generator
 
 import pytest
 import pytest_asyncio
-from httpx2 import AsyncClient
 
-from devolo_plc_api.plcnet_api import SERVICE_TYPE, LogicalNetwork, PlcNetApi
+from devolo_plc_api import Device
+from devolo_plc_api.plcnet_api import LogicalNetwork, PlcNetApi
 
 from tests import TestData
+from tests.mocks.zeroconf import MockNetwork
 
 
 @pytest_asyncio.fixture()
-async def plcnet_api(test_data: TestData) -> AsyncGenerator[PlcNetApi, None]:
-    """Yield a prepared PlcNetApi object."""
-    async with AsyncClient() as client:
-        yield PlcNetApi(test_data.ip, client, test_data.device_info[SERVICE_TYPE])
+async def plcnet_api(mock_network: MockNetwork, test_data: TestData) -> AsyncGenerator[PlcNetApi, None]:
+    """Plcnet API of a connected device."""
+    async with Device(test_data.ip) as device:
+        assert device.plcnet
+        yield device.plcnet
 
 
 @pytest.fixture
-def sync_plcnet_api(test_data: TestData, runner: asyncio.Runner) -> Generator[PlcNetApi, None, None]:
-    """Yield a prepared PlcNetApi object to be used synchronously."""
-    client = AsyncClient()
-    yield PlcNetApi(test_data.ip, client, test_data.device_info[SERVICE_TYPE], runner)
-    runner.run(client.aclose())
+def sync_plcnet_api(mock_network: MockNetwork, test_data: TestData) -> Generator[PlcNetApi, None, None]:
+    """Plcnet API of a synchronously connected device."""
+    with Device(test_data.ip) as device:
+        assert device.plcnet
+        yield device.plcnet
 
 
 @pytest.fixture

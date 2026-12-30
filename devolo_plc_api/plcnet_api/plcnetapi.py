@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from devolo_plc_api.clients import Protobuf
+from devolo_plc_api.zeroconf import PLCNETAPI
 
 from .getnetworkoverview_pb2 import GetNetworkOverview
 from .identifydevice_pb2 import IdentifyDeviceResponse, IdentifyDeviceStart, IdentifyDeviceStop
@@ -16,32 +17,26 @@ if TYPE_CHECKING:
 
     from httpx2 import AsyncClient
 
-    from devolo_plc_api.zeroconf import ZeroconfServiceInfo
+    from devolo_plc_api.zeroconf import Locator
 
 
 class PlcNetApi(Protobuf):
     """
     Implementation of the devolo plcnet API.
 
-    :param ip: IP address of the device to communicate with
+    :param locator: Locator knowing where the device offers the API
     :param session: HTTP client session
-    :param info: Information collected from the mDNS query
     :param runner: Runner to call the methods synchronously in, if the device was connected synchronously
     """
 
-    def __init__(self, ip: str, session: AsyncClient, info: ZeroconfServiceInfo, runner: asyncio.Runner | None = None) -> None:
+    def __init__(self, locator: Locator, session: AsyncClient, runner: asyncio.Runner | None = None) -> None:
         """Initialize the plcnet API."""
-        super().__init__(runner)
+        super().__init__(PLCNETAPI, locator, session, runner)
 
-        self._ip = ip
-        self._mac = info.properties["PlcMacAddress"]
-        self._path = info.properties["Path"]
-        self._port = info.port
-        self._session = session
-        self._user = "devolo"
-        self._version = info.properties["Version"]
-
-        self.password = ""
+    @property
+    def _mac(self) -> str:
+        """PLC MAC address of the device."""
+        return self._info.properties["PlcMacAddress"]
 
     async def async_get_network_overview(self) -> GetNetworkOverview.LogicalNetwork:
         """
