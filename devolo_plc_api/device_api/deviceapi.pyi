@@ -9,15 +9,15 @@ from .updatefirmware_pb2 import UpdateFirmwareCheck
 from .wifinetwork_pb2 import WifiConnectedStationsGet, WifiGuestAccessGet, WifiNeighborAPsGet, WifiRepeatedAPsGet
 from collections.abc import Callable as Callable
 from devolo_plc_api.clients import Protobuf
-from devolo_plc_api.zeroconf import ZeroconfServiceInfo as ZeroconfServiceInfo
+from devolo_plc_api.zeroconf import Locator as Locator
 from httpx2 import AsyncClient as AsyncClient
 
 LONG_RUNNING: float
 
 class DeviceApi(Protobuf):
-    features: list[str]
-    password: str
-    def __init__(self, ip: str, session: AsyncClient, info: ZeroconfServiceInfo, runner: asyncio.Runner | None = None) -> None: ...
+    def __init__(self, locator: Locator, session: AsyncClient, runner: asyncio.Runner | None = None) -> None: ...
+    @property
+    def features(self) -> list[str]: ...
     async def async_get_led_setting(self) -> bool: ...
     async def async_set_led_setting(self, enable: bool) -> bool: ...
     async def async_get_wifi_multi_ap(self) -> WifiMultiApGetResponse: ...

@@ -1,13 +1,11 @@
 # serializer version: 1
 # name: TestDevice.test_async_connect[PLC]
   Device(
-    MDNS_TIMEOUT=300,
     device=DeviceApi(
       features=list([
         'wifi1',
       ]),
       password='',
-      url='http://192.0.2.1:80/1234567890abcdef/v0/',
     ),
     firmware_date=datetime.date(2020, 6, 29),
     firmware_version='5.5.1',
@@ -18,25 +16,19 @@
     password='',
     plcnet=PlcNetApi(
       password='',
-      url='http://192.0.2.1:80/1234567890abcdef/v0/',
     ),
     product='Magic 2 WiFi next',
     serial_number='1234567890123456',
     technology='hpav',
   )
 # ---
-# name: TestDevice.test_async_connect[PLC_session_instance]
-      ...
-# ---
 # name: TestDevice.test_async_connect[REPEATER]
   Device(
-    MDNS_TIMEOUT=300,
     device=DeviceApi(
       features=list([
         'wifi1',
       ]),
       password='',
-      url='http://192.0.2.1:80/1234567890abcdef/v0/',
     ),
     firmware_date=datetime.date(2020, 6, 29),
     firmware_version='5.5.1',
@@ -50,7 +42,4 @@
     serial_number='1234567890123456',
     technology='',
   )
-# ---
-# name: TestDevice.test_async_connect[REPEATER_session_instance]
-      ...
 # ---

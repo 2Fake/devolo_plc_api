@@ -58,6 +58,11 @@ class TestData:
     device_info: dict[str, ZeroconfServiceInfo]
     """Zeroconf info a device delivers."""
 
+    @property
+    def serial_number(self) -> str:
+        """Serial number of the device."""
+        return self.device_info[DEVICE_API].properties["SN"]
+
 
 def load_test_data(device_type: DeviceType) -> TestData:
     """Load test data of a device type from file."""

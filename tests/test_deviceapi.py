@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+from hashlib import sha256
 from http import HTTPStatus
 from typing import TYPE_CHECKING
 
@@ -32,10 +34,11 @@ from devolo_plc_api.exceptions import (
     FeatureNotSupported,
 )
 
+from .mocks.protected_device import MockProtectedDevice
+
 if TYPE_CHECKING:
     from pytest_httpx2 import HTTPXMock
 
-    from devolo_plc_api import Device
     from devolo_plc_api.device_api import ConnectedStationInfo, DeviceApi, NeighborAPInfo, RepeatedAPInfo, SupportInfoItem
 
 
@@ -54,25 +57,45 @@ class TestDeviceApi:
         assert device_api.features == ["reset", "update", "led", "intmtg"]
 
     @pytest.mark.asyncio
-    @pytest.mark.usefixtures("block_communication", "service_browser")
-    @pytest.mark.httpx2_mock(can_send_already_matched_responses=True)
-    async def test_wrong_password_type(self, httpx2_mock: HTTPXMock, mock_device: Device):
-        """Test using different password hash if original password failed."""
-        await mock_device.async_connect()
-        assert mock_device.device
-        mock_device.password = "password"
+    @pytest.mark.parametrize("feature", ["led"])
+    async def test_hashed_password(self, device_api: DeviceApi, httpx2_mock: HTTPXMock):
+        """Test that a device expecting the hashed password can be used, also with simultaneous requests."""
+        device_api.password = "password"
+        device = MockProtectedDevice(sha256(b"password").hexdigest())
+        httpx2_mock.add_callback(device, is_reusable=True)
+        assert await asyncio.gather(device_api.async_get_led_setting(), device_api.async_get_led_setting()) == [True, True]
 
-        httpx2_mock.add_response(status_code=HTTPStatus.UNAUTHORIZED)
+        requests = len(httpx2_mock.get_requests())
+        assert await device_api.async_get_led_setting()
+        assert len(httpx2_mock.get_requests()) - requests == 2  # The hash is known, so only the digest challenge is added
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("feature", ["led"])
+    async def test_password_temporarily_rejected(self, device_api: DeviceApi, httpx2_mock: HTTPXMock):
+        """Test that the correct password still works after the device rejected it for a while."""
+        device_api.password = "password"
+        device = MockProtectedDevice(None)
+        httpx2_mock.add_callback(device, is_reusable=True)
         with pytest.raises(DevicePasswordProtected):
-            await mock_device.device.async_get_wifi_connected_station()
-            assert mock_device.device.password == "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8"
+            await device_api.async_get_led_setting()
 
-        httpx2_mock.add_response(status_code=HTTPStatus.UNAUTHORIZED)
-        with pytest.raises(DevicePasswordProtected):
-            await mock_device.device.async_get_wifi_connected_station()
-            assert mock_device.device.password == "113459eb7bb31bddee85ade5230d6ad5d8b2fb52879e00a84ff6ae1067a210d3"
+        device.password = "password"
+        assert await device_api.async_get_led_setting()
 
-        await mock_device.async_disconnect()
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("feature", ["led"])
+    async def test_change_password_while_requesting(self, device_api: DeviceApi, httpx2_mock: HTTPXMock):
+        """Test that a password set during a request is not overwritten by the hash of the former one."""
+        device_api.password = "password"
+        device = MockProtectedDevice(sha256(b"password").hexdigest())
+        httpx2_mock.add_callback(device, is_reusable=True)
+        request = asyncio.create_task(device_api.async_get_led_setting())
+        await asyncio.sleep(0.05)
+        device_api.password = "new_password"
+        assert await request
+
+        device.password = "new_password"
+        assert await device_api.async_get_led_setting()
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("feature", ["wifi1"])
@@ -384,22 +407,17 @@ class TestDeviceApi:
         assert sync_device_api.start_wps()
 
     @pytest.mark.asyncio
-    @pytest.mark.usefixtures("block_communication", "service_browser")
-    async def test_device_unavailable(self, httpx2_mock: HTTPXMock, mock_device: Device):
+    @pytest.mark.parametrize("feature", ["wifi1"])
+    async def test_device_unavailable(self, device_api: DeviceApi, httpx2_mock: HTTPXMock):
         """Test device being unavailable."""
-        await mock_device.async_connect()
-        assert mock_device.device
         httpx2_mock.add_exception(ConnectTimeout(""), is_reusable=True)
         with pytest.raises(DeviceUnavailable):
-            await mock_device.device.async_get_wifi_connected_station()
-        await mock_device.async_disconnect()
+            await device_api.async_get_wifi_connected_station()
         assert len(httpx2_mock.get_requests()) == 3
 
     @pytest.mark.asyncio
-    @pytest.mark.usefixtures("block_communication", "service_browser")
-    async def test_attribute_error(self, mock_device: Device):
+    @pytest.mark.parametrize("feature", ["wifi1"])
+    async def test_attribute_error(self, device_api: DeviceApi):
         """Test raising on calling not existing method."""
-        await mock_device.async_connect()
-        assert mock_device.device
         with pytest.raises(AttributeError):
-            mock_device.device.test()
+            device_api.test()  # type: ignore[attr-defined]

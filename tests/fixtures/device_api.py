@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 import pytest_asyncio
-from httpx2 import AsyncClient
 
+from devolo_plc_api import Device
 from devolo_plc_api.device_api import (
     SERVICE_TYPE,
     ConnectedStationInfo,
@@ -20,27 +20,28 @@ from devolo_plc_api.device_api import (
 )
 
 if TYPE_CHECKING:
-    import asyncio
     from collections.abc import AsyncGenerator, Generator
 
     from tests import TestData
+    from tests.mocks.zeroconf import MockNetwork
 
 
 @pytest_asyncio.fixture
-async def device_api(test_data: TestData, feature: str) -> AsyncGenerator[DeviceApi, None]:
-    """Yield a prepared DeviceApi object."""
+async def device_api(mock_network: MockNetwork, test_data: TestData, feature: str) -> AsyncGenerator[DeviceApi, None]:
+    """Device API of a connected device announcing a feature."""
     test_data.device_info[SERVICE_TYPE].properties["Features"] = feature
-    async with AsyncClient() as client:
-        yield DeviceApi(test_data.ip, client, test_data.device_info[SERVICE_TYPE])
+    async with Device(test_data.ip) as device:
+        assert device.device
+        yield device.device
 
 
 @pytest.fixture
-def sync_device_api(test_data: TestData, feature: str, runner: asyncio.Runner) -> Generator[DeviceApi, None, None]:
-    """Yield a prepared DeviceApi object to be used synchronously."""
+def sync_device_api(mock_network: MockNetwork, test_data: TestData, feature: str) -> Generator[DeviceApi, None, None]:
+    """Device API of a synchronously connected device announcing a feature."""
     test_data.device_info[SERVICE_TYPE].properties["Features"] = feature
-    client = AsyncClient()
-    yield DeviceApi(test_data.ip, client, test_data.device_info[SERVICE_TYPE], runner)
-    runner.run(client.aclose())
+    with Device(test_data.ip) as device:
+        assert device.device
+        yield device.device
 
 
 @pytest.fixture(scope="session")

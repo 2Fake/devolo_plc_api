@@ -9,7 +9,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
 from httpx2 import AsyncClient, DigestAuth, HTTPStatusError, Response, TooManyRedirects, TransportError
-from tenacity import before_sleep_log, retry, retry_if_exception_type, stop_after_attempt, wait_exponential
+from tenacity import RetryCallState, retry, retry_if_exception_type, stop_after_attempt, wait_exponential
 
 from devolo_plc_api.exceptions import DevicePasswordProtected, DeviceRequestRejected, DeviceUnavailable
 
@@ -17,26 +17,44 @@ if TYPE_CHECKING:
     import asyncio
     from collections.abc import Callable
 
+    from devolo_plc_api.zeroconf import Locator, ZeroconfServiceInfo
+
 TIMEOUT = 10.0
 
 
+def _log_retry(retry_state: RetryCallState) -> None:
+    """Log which request failed for which time, before it is retried."""
+    _, method, sub_url, *_ = retry_state.args
+    logging.getLogger("devolo_plc_api.clients.protobuf.Protobuf").debug(
+        "Attempt %s of %s %s failed. Retrying in %s seconds.",
+        retry_state.attempt_number,
+        method,
+        sub_url,
+        retry_state.upcoming_sleep,
+    )
+
+
 class Protobuf(ABC):
-    """Google Protobuf client as ground work."""
+    """
+    Google Protobuf client as ground work.
+
+    :param service_type: mDNS service type the API is announced as
+    :param locator: Locator knowing where the device offers the API
+    :param session: HTTP client session
+    :param runner: Runner to call the methods synchronously in, if the device was connected synchronously
+    """
 
     @abstractmethod
-    def __init__(self, runner: asyncio.Runner | None) -> None:
+    def __init__(self, service_type: str, locator: Locator, session: AsyncClient, runner: asyncio.Runner | None) -> None:
         """Initialize the client."""
         self._logger = logging.getLogger(f"{self.__class__.__module__}.{self.__class__.__name__}")
 
-        self.password: str
+        self.password = ""
 
-        self._ip: str
-        self._path: str
-        self._port: int
+        self._locator = locator
         self._runner = runner
-        self._session: AsyncClient
-        self._user: str
-        self._version: str
+        self._service_type = service_type
+        self._session = session
 
     def __getattr__(self, attr: str) -> Callable[..., Any]:
         """Catch attempts to call methods synchronously."""
@@ -52,50 +70,29 @@ class Protobuf(ABC):
         raise AttributeError(f"{self.__class__.__name__} object has no attribute {attr}")  # noqa: EM102, TRY003
 
     @property
-    def url(self) -> str:
-        """The base URL to query."""
-        return f"http://{self._ip}:{self._port}/{self._path}/{self._version}/"
+    def _info(self) -> ZeroconfServiceInfo:
+        """The information the device currently announces for this API."""
+        return self._locator.info[self._service_type]
 
     async def _async_get(self, sub_url: str, timeout: float = TIMEOUT) -> Response:
         """Query URL asynchronously."""
-        url = f"{self.url}{sub_url}"
-        self._logger.debug("Getting from %s", url)
-        return await self._async_request("GET", url, None, timeout)
+        return await self._async_request("GET", sub_url, None, timeout)
 
     async def _async_post(self, sub_url: str, content: bytes, timeout: float = TIMEOUT) -> Response:
         """Post data asynchronously."""
-        url = f"{self.url}{sub_url}"
-        self._logger.debug("Posting to %s", url)
-        return await self._async_request("POST", url, content, timeout)
+        return await self._async_request("POST", sub_url, content, timeout)
 
     @retry(
         stop=stop_after_attempt(3),
         wait=wait_exponential(multiplier=5),
         retry=retry_if_exception_type(DeviceUnavailable),
         reraise=True,
-        before_sleep=before_sleep_log(logging.getLogger("devolo_plc_api.clients.protobuf.Protobuf"), logging.DEBUG),
+        before_sleep=_log_retry,
     )
-    async def _async_request(self, method: str, url: str, content: bytes | None, timeout: float = TIMEOUT) -> Response:
+    async def _async_request(self, method: str, sub_url: str, content: bytes | None, timeout: float) -> Response:
         """Request data asynchronously."""
         try:
-            response = await self._session.request(
-                method,
-                url,
-                auth=DigestAuth(self._user, self.password),
-                content=content,
-                timeout=timeout,
-                follow_redirects=True,
-            )
-            if response.status_code == HTTPStatus.UNAUTHORIZED:
-                self.password = sha256(self.password.encode("utf-8")).hexdigest()
-                response = await self._session.request(
-                    method,
-                    url,
-                    auth=DigestAuth(self._user, self.password),
-                    content=content,
-                    timeout=timeout,
-                    follow_redirects=True,
-                )
+            response = await self._async_send(method, sub_url, content, timeout)
             response.raise_for_status()
         except HTTPStatusError as e:
             if e.response.status_code == HTTPStatus.UNAUTHORIZED:
@@ -112,3 +109,23 @@ class Protobuf(ABC):
             raise DeviceUnavailable from None
         else:
             return response
+
+    async def _async_send(self, method: str, sub_url: str, content: bytes | None, timeout: float) -> Response:
+        """Send a request with the password or, as old Magic LAN devices expect it, with its hash."""
+        url = f"{self._info.url}{sub_url}"
+        self._logger.debug("Sending %s request to %s", method, url)
+        password = self.password
+        for candidate in (password, sha256(password.encode("utf-8")).hexdigest()):
+            response = await self._session.request(
+                method,
+                url,
+                auth=DigestAuth("devolo", candidate),
+                content=content,
+                timeout=timeout,
+                follow_redirects=True,
+            )
+            if response.status_code != HTTPStatus.UNAUTHORIZED:
+                if self.password == password:  # Not changed in the meantime
+                    self.password = candidate
+                break
+        return response

@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import functools
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Concatenate, ParamSpec, TypeVar
 
 from devolo_plc_api.clients import Protobuf
 from devolo_plc_api.exceptions import FeatureNotSupported
+from devolo_plc_api.zeroconf import DEVICEAPI
 
 from .factoryreset_pb2 import FactoryResetStart
 from .ledsettings_pb2 import LedSettingsGet, LedSettingsSet, LedSettingsSetResponse
@@ -29,17 +30,15 @@ from .wifinetwork_pb2 import (
 if TYPE_CHECKING:
     import asyncio
     from collections.abc import Callable
-    from typing import Concatenate, ParamSpec
 
     from httpx2 import AsyncClient
 
-    from devolo_plc_api.zeroconf import ZeroconfServiceInfo
-
-    _ReturnT = TypeVar("_ReturnT")
-    _P = ParamSpec("_P")
-
+    from devolo_plc_api.zeroconf import Locator
 
 LONG_RUNNING = 30.0
+
+_P = ParamSpec("_P")
+_ReturnT = TypeVar("_ReturnT")
 
 
 def _feature(
@@ -63,27 +62,20 @@ class DeviceApi(Protobuf):
     """
     Implementation of the devolo device API.
 
-    :param ip: IP address of the device to communicate with
+    :param locator: Locator knowing where the device offers the API
     :param session: HTTP client session
-    :param info: Information collected from the mDNS query
     :param runner: Runner to call the methods synchronously in, if the device was connected synchronously
     """
 
-    def __init__(self, ip: str, session: AsyncClient, info: ZeroconfServiceInfo, runner: asyncio.Runner | None = None) -> None:
+    def __init__(self, locator: Locator, session: AsyncClient, runner: asyncio.Runner | None = None) -> None:
         """Initialize the device API."""
-        super().__init__(runner)
+        super().__init__(DEVICEAPI, locator, session, runner)
 
-        self._ip = ip
-        # HC gateway has no Path, it has a path.
-        self._path = info.properties.get("Path") or info.properties.get("path")
-        self._port = info.port
-        self._session = session
-        self._user = "devolo"
-        self._version = info.properties["Version"]
-
-        features: str = info.properties.get("Features", "")
-        self.features: list[str] = features.split(",") if features else ["reset", "update", "led", "intmtg"]
-        self.password = ""
+    @property
+    def features(self) -> list[str]:
+        """Features the device announces."""
+        features = self._info.properties.get("Features", "")
+        return features.split(",") if features else ["reset", "update", "led", "intmtg"]
 
     @_feature("led")
     async def async_get_led_setting(self) -> bool:

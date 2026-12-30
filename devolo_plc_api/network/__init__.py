@@ -12,6 +12,7 @@ from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo, AsyncZerocon
 
 from devolo_plc_api.device import Device
 from devolo_plc_api.device_api import SERVICE_TYPE
+from devolo_plc_api.zeroconf import ZeroconfServiceInfo
 
 if TYPE_CHECKING:
     from types import TracebackType
@@ -115,8 +116,8 @@ async def _async_browse(zeroconf: AsyncZeroconf, timeout: float) -> dict[str, st
         service_info = AsyncServiceInfo(SERVICE_TYPE, name)
         if not await service_info.async_request(zeroconf.zeroconf, 1000, question_type=DNSQuestionType.QM):
             continue
-        info = Device.info_from_service(service_info)
-        if info and info.properties["MT"] not in ("2600", "2601"):  # Don't add devolo Home Control central units
+        info = ZeroconfServiceInfo.from_service(service_info)
+        if info.properties["MT"] not in ("2600", "2601"):  # Don't add devolo Home Control central units
             found[info.properties["SN"]] = str(ip_address(info.address))
     return found
 
