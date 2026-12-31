@@ -77,6 +77,13 @@ class TestNetwork:
         assert set(await async_discover_network()) == {test_data.serial_number}
 
     @pytest.mark.asyncio
+    async def test_incomplete_answer(self, mock_network: MockNetwork, test_data: TestData, other_device: TestData):
+        """Test that a device answering without its properties does not prevent discovering the others."""
+        other_device.device_info[DEVICEAPI].properties = {}
+        mock_network.devices.insert(0, other_device)
+        assert set(await async_discover_network()) == {test_data.serial_number}
+
+    @pytest.mark.asyncio
     @pytest.mark.usefixtures("mock_network")
     async def test_duration(self):
         """Test that discovering takes the timeout."""

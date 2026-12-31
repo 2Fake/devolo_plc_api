@@ -25,6 +25,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Fixed
 
+- A device can be connected again after disconnecting. Before, this failed with a `KeyError`.
+- Connecting cleans up after itself, if the device is not found or connecting is cancelled
+- Connecting to an invalid IP address always raises `DeviceNotFound`. Before, it was a `ValueError` in some cases.
+- Discovering the network no longer fails with a `KeyError`, if a device answers incompletely
 - A correct password keeps working, if the device rejects it temporarily or if several requests are sent at once
 - If a device changes its IP address while a request is retried, the retries are sent to the new address
 - The device API of a different device announced at the device's IP address is no longer silently taken over

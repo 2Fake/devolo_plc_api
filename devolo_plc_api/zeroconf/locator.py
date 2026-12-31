@@ -10,6 +10,8 @@ from ifaddr import get_adapters
 from zeroconf import DNSQuestionType, ServiceStateChange, Zeroconf
 from zeroconf.asyncio import AsyncServiceBrowser, AsyncServiceInfo, AsyncZeroconf
 
+from devolo_plc_api.exceptions import DeviceNotFound
+
 from .service import DEVICEAPI, PLCNETAPI, ZeroconfServiceInfo
 
 DEVICES_WITHOUT_PLCNET = ["3046", "3047", "3048", "3049", "3254", "3255", "3256"]
@@ -49,7 +51,17 @@ class Locator:
         self._zeroconf: AsyncZeroconf
 
     async def async_start(self) -> None:
-        """Search the device and follow it until stopped. Return, if it was found completely or did not answer in time."""
+        """
+        Search the device and follow it until stopped.
+
+        :raises DeviceNotFound: The device did not answer in time or its IP address is invalid
+        """
+        self.info = {DEVICEAPI: ZeroconfServiceInfo(), PLCNETAPI: ZeroconfServiceInfo()}
+        try:
+            ip_address(self.ip)
+        except ValueError as err:
+            raise DeviceNotFound(self.ip) from err
+
         self._complete = asyncio.Event()
         if not self._zeroconf_instance:
             self._zeroconf = AsyncZeroconf(interfaces=await self._get_relevant_interfaces())
@@ -63,11 +75,15 @@ class Locator:
             self._logger.debug("Having trouble getting results via unicast messages. Switching to multicast for this device.")
             self._multicast = True
             await self._get_zeroconf_info()
+        if not self.info[DEVICEAPI].properties:
+            raise DeviceNotFound(self.ip, self.serial_number)
 
     async def async_stop(self) -> None:
-        """Stop following the device."""
-        if self._browser:
-            await self._browser.async_cancel()
+        """Stop following the device, if it was started."""
+        if not self._browser:
+            return
+        await self._browser.async_cancel()
+        self._browser = None
         for task in self._background_tasks:
             task.cancel()
         await asyncio.gather(*self._background_tasks, return_exceptions=True)

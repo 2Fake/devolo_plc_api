@@ -117,7 +117,8 @@ async def _async_browse(zeroconf: AsyncZeroconf, timeout: float) -> dict[str, st
         if not await service_info.async_request(zeroconf.zeroconf, 1000, question_type=DNSQuestionType.QM):
             continue
         info = ZeroconfServiceInfo.from_service(service_info)
-        if info.properties["MT"] not in ("2600", "2601"):  # Don't add devolo Home Control central units
+        # Don't add devolo Home Control central units and devices, that answered without their properties
+        if info.properties and info.properties["MT"] not in ("2600", "2601"):
             found[info.properties["SN"]] = str(ip_address(info.address))
     return found
 

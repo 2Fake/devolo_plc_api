@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+from unittest.mock import patch
 
 import pytest
 from httpx2 import AsyncClient, ConnectTimeout
@@ -73,6 +74,65 @@ class TestDevice:
         with pytest.raises(DeviceNotFound):
             await Device("192.0.2.2").async_connect()
         assert loop.time() - start == pytest.approx(2 * Locator.MDNS_TIMEOUT)  # Unicast and multicast
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("ip", "timeout", "error"),
+        [
+            ("192.0.2.2", None, DeviceNotFound),
+            ("192.0.2.2", 1, TimeoutError),
+            ("192.0.2.1", 1, TimeoutError),
+            ("192.0.2.256", None, DeviceNotFound),
+        ],
+        ids=["not_found", "cancelled", "cancelled_waiting_for_plcnetapi", "invalid_ip"],
+    )
+    async def test_async_connect_fails(
+        self, mock_network: MockNetwork, test_data: TestData, ip: str, timeout: float | None, error: type[Exception]
+    ):
+        """Test that nothing is left open, if the device is not found or the caller does not want to wait any longer."""
+        del test_data.device_info[PLCNETAPI]
+        session = AsyncClient()
+        with patch("devolo_plc_api.device.AsyncClient", return_value=session), pytest.raises(error):
+            async with asyncio.timeout(timeout):
+                await Device(ip).async_connect()
+        assert session.is_closed
+        assert not mock_network.browsing
+        assert not mock_network.open_zeroconfs
+
+    @pytest.mark.asyncio
+    async def test_async_disconnect_not_connected(self, test_data: TestData):
+        """Test that disconnecting does not raise an exception, if the device was never connected."""
+        await Device(test_data.ip).async_disconnect()
+
+    def test_connect_not_found(self, mock_network: MockNetwork):
+        """Test that the event loop is closed as well, if the device is not found when connecting synchronously."""
+        with pytest.raises(DeviceNotFound):
+            Device("192.0.2.2").connect()
+        assert mock_network.browsers
+        assert all(browser.loop.is_closed() for browser in mock_network.browsers)
+
+    @pytest.mark.asyncio
+    async def test_reconnect(self, mock_network: MockNetwork, test_data: TestData, httpx2_mock: HTTPXMock):
+        """Test connecting the same device again, after its firmware was updated and after it was switched off."""
+        device = Device(test_data.ip)
+        async with device:
+            assert device.firmware_version == test_data.device_info[DEVICEAPI].properties["FirmwareVersion"]
+
+        test_data.device_info[DEVICEAPI].properties["FirmwareVersion"] = "5.6.0"
+        async with device:
+            assert device.firmware_version == "5.6.0"
+
+        mock_network.devices.remove(test_data)
+        with pytest.raises(DeviceNotFound):
+            await device.async_connect()
+
+        mock_network.devices.append(test_data)
+        async with device:
+            assert device.device
+            httpx2_mock.add_response()
+            assert await device.device.async_get_wifi_connected_station() == []
+        assert not mock_network.browsing
+        assert not mock_network.open_zeroconfs
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("wrapped", [True, False], ids=["AsyncZeroconf", "Zeroconf"])
