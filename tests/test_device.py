@@ -10,7 +10,7 @@ from pytest_httpx2 import HTTPXMock
 from syrupy.assertion import SnapshotAssertion
 
 from devolo_plc_api import Device
-from devolo_plc_api.exceptions import DeviceNotFound, FeatureNotSupported
+from devolo_plc_api.exceptions import DeviceNotFound, DevicePasswordProtected, FeatureNotSupported
 from devolo_plc_api.zeroconf import DEVICEAPI, PLCNETAPI, Locator
 
 from . import DeviceType, TestData
@@ -197,6 +197,25 @@ class TestDevice:
             protected_device.password = device.password = "super_secret"
             assert await device.device.async_get_wifi_connected_station() == []
             assert await device.plcnet.async_identify_device_start()
+
+    @pytest.mark.asyncio
+    @pytest.mark.usefixtures("mock_network")
+    async def test_no_password(self, test_data: TestData, httpx2_mock: HTTPXMock):
+        """Test that no password can be set, which is sufficient until the device gets protected by one."""
+        async with Device(test_data.ip) as device:
+            device.password = None
+            assert device.device
+            assert device.plcnet
+            assert device.device.password == device.plcnet.password == ""
+
+            httpx2_mock.add_response()
+            assert await device.device.async_get_wifi_connected_station() == []
+            httpx2_mock.add_response()
+            assert await device.plcnet.async_identify_device_start()
+
+            httpx2_mock.add_callback(MockProtectedDevice("secret"), is_reusable=True)
+            with pytest.raises(DevicePasswordProtected):
+                await device.device.async_get_wifi_connected_station()
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("unicast", [[]], ids=["multicast"])
