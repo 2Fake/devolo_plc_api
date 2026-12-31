@@ -46,10 +46,9 @@ class Device:
         self._password = ""
         self._plcnet_api: PlcNetApi | None = None
         self._runner: asyncio.Runner | None = None
+        self._session: AsyncClient | None = None
         self._session_instance: AsyncClient | None = None
         logging.captureWarnings(capture=True)
-
-        self._session: AsyncClient
 
     def __del__(self) -> None:
         """Warn user, if the connection was not properly closed."""
@@ -159,22 +158,27 @@ class Device:
         self._device_api.password = self.password
         self._plcnet_api = PlcNetApi(self._locator, self._session, self._runner)
         self._plcnet_api.password = self.password
-        await self._locator.async_start()
-        if not self.device:
-            raise DeviceNotFound(self.ip, self._locator.serial_number)
+        try:
+            await self._locator.async_start()
+        except (DeviceNotFound, asyncio.CancelledError):
+            await self.async_disconnect()
+            raise
         self._connected = True
 
     def connect(self) -> None:
         """Connect to a device synchronous."""
         self._runner = self._runner or asyncio.Runner()
-        self._runner.run(self.async_connect())
+        try:
+            self._runner.run(self.async_connect())
+        except DeviceNotFound:
+            self._runner.close()
+            self._runner = None
+            raise
 
     async def async_disconnect(self) -> None:
         """Disconnect from a device asynchronous."""
-        if not self._connected:
-            return
         await self._locator.async_stop()
-        if not self._session_instance:
+        if self._session and not self._session_instance:
             await self._session.aclose()
         self._connected = False
 

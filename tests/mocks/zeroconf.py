@@ -119,7 +119,7 @@ class MockAsyncServiceBrowser:
         """
         self.cancelled = False
         self._handler = handlers[0]
-        self._loop = asyncio.get_running_loop()
+        self.loop = asyncio.get_running_loop()
         self._service_types = [type_] if isinstance(type_, str) else type_
         self._zeroconf = zeroconf
         network.browsers.append(self)
@@ -131,7 +131,7 @@ class MockAsyncServiceBrowser:
     def report(self, device: TestData, service_type: str, state_change: ServiceStateChange) -> None:
         """Report a service, if it is browsed for."""
         if service_type in self._service_types:
-            self._loop.call_soon(partial(self._report, f"{device.hostname}.{service_type}", service_type, state_change))
+            self.loop.call_soon(partial(self._report, f"{device.hostname}.{service_type}", service_type, state_change))
 
     def _report(self, name: str, service_type: str, state_change: ServiceStateChange) -> None:
         """Call the handler, unless the browser was cancelled in the meantime."""
@@ -140,7 +140,7 @@ class MockAsyncServiceBrowser:
 
     async def async_cancel(self) -> None:
         """Cancel browsing. Like the real browser, this works only once and only in the event loop it was started in."""
-        if asyncio.get_running_loop() is not self._loop:
+        if asyncio.get_running_loop() is not self.loop:
             raise RuntimeError("Browser belongs to a different event loop")  # noqa: EM101, TRY003
         if self.cancelled:
             raise KeyError(self)
