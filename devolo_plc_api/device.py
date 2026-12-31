@@ -119,13 +119,13 @@ class Device:
         return self._password
 
     @password.setter
-    def password(self, password: str) -> None:
+    def password(self, password: str | None) -> None:
         """Change the currently set device password."""
-        self._password = password
+        self._password = password or ""
         if self._device_api:
-            self._device_api.password = password
+            self._device_api.password = self._password
         if self._plcnet_api:
-            self._plcnet_api.password = password
+            self._plcnet_api.password = self._password
 
     @property
     def plcnet(self) -> PlcNetApi | None:
